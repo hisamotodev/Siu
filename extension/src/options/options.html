@@ -104,6 +104,15 @@
         <div id="vault-status" class="banner"></div>
         <div id="vault-error" class="banner error hidden"></div>
 
+        <div id="recovery-panel" class="banner warn stack hidden">
+          <div><b>リカバリーコード</b> — パスフレーズを忘れた場合に保管庫を解除するためのコードです。このコードは再表示できません。安全な場所に保管してください。</div>
+          <div class="row wrap">
+            <code id="recovery-code" class="user-code"></code>
+            <button id="btn-copy-recovery" class="btn small" type="button">コピー</button>
+            <button id="btn-close-recovery" class="btn small" type="button">閉じる</button>
+          </div>
+        </div>
+
         <div id="vault-create" class="stack hidden">
           <form id="vault-create-form" class="stack">
             <div class="generator-box stack">
@@ -156,8 +165,8 @@
               このリポジトリには既存の暗号化保管庫があります。同じパスフレーズを入力すると、他端末のブックマーク・履歴・タブを復号して同期できます。
             </p>
             <label class="field">
-              パスフレーズ
-              <input id="unlock-pass" name="siu-vault-passphrase" type="password" autocomplete="current-password" spellcheck="false" />
+              パスフレーズ または リカバリーコード
+              <input id="unlock-pass" name="siu-vault-passphrase" type="password" autocomplete="current-password" spellcheck="false" placeholder="パスフレーズ / XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" />
             </label>
             <label class="check">
               <input id="remember-unlock" type="checkbox" />
@@ -173,8 +182,21 @@
             <input id="remember-toggle" type="checkbox" />
             この端末でキーを記憶する（ブラウザ再起動後も自動でロック解除）
           </label>
-          <div class="row wrap"><button id="btn-lock" class="btn danger">ロックする</button></div>
+          <div class="row wrap">
+            <button id="btn-lock" class="btn danger">ロックする</button>
+            <button id="btn-create-recovery" class="btn">リカバリーコードを生成 / 再生成</button>
+          </div>
           <div id="vault-info" class="muted small"></div>
+          <details class="advanced">
+            <summary>パスフレーズを変更（鍵ローテーション）</summary>
+            <form id="change-passphrase-form" class="stack">
+              <label class="field">現在のパスフレーズ<input id="change-current" type="password" autocomplete="current-password" /></label>
+              <label class="field">新しいパスフレーズ（10 文字以上）<input id="change-new" type="password" autocomplete="new-password" /></label>
+              <label class="field">新しいパスフレーズ（確認）<input id="change-new2" type="password" autocomplete="new-password" /></label>
+              <div class="small muted">すべての同期ファイルを新しい鍵で再暗号化します。他端末では新しいパスフレーズでロック解除し直しが必要です。リカバリーコードも新しく生成されます。</div>
+              <div><button id="btn-change-passphrase" class="btn" type="submit">パスフレーズを変更</button></div>
+            </form>
+          </details>
         </div>
       </section>
 
@@ -194,6 +216,32 @@
         <label class="check">
           <input id="auto-sync" type="checkbox" />
           自動同期を有効にする（ブックマーク / タブ変更時・履歴更新時・定期実行）
+        </label>
+        <div class="field-row">
+          <label class="field">
+            自動ロック（無操作時間）
+            <select id="auto-lock">
+              <option value="0">無効</option>
+              <option value="5">5 分</option>
+              <option value="15">15 分</option>
+              <option value="30">30 分</option>
+              <option value="60">60 分</option>
+              <option value="120">120 分</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-group">
+          <div class="small muted">同期する項目</div>
+          <div class="row wrap">
+            <label class="check"><input id="scope-bookmarks" type="checkbox" /> ブックマーク</label>
+            <label class="check"><input id="scope-history" type="checkbox" /> 履歴</label>
+            <label class="check"><input id="scope-tabs" type="checkbox" /> タブ</label>
+            <label class="check"><input id="scope-extensions" type="checkbox" /> 拡張機能</label>
+          </div>
+        </div>
+        <label class="field">
+          同期しないドメイン（履歴・タブから除外。1 行に 1 つ、例: bank.example.com / *.example.org）
+          <textarea id="excluded-domains" rows="3" placeholder="bank.example.com&#10;*.internal.example.org"></textarea>
         </label>
         <div class="row wrap">
           <button id="btn-save-settings" class="btn primary">設定を保存</button>
@@ -217,6 +265,19 @@
           <button id="btn-open-bookmarks" class="btn">ブックマークページ</button>
           <button id="btn-open-extensions" class="btn">拡張機能ページ</button>
         </div>
+      </section>
+
+      <!-- 6. Devices & cloud data -->
+      <section class="card" id="sec-danger">
+        <h2>端末とデータの管理</h2>
+        <p class="section-desc">同期済みの端末一覧です。不要な端末のデータ（タブ・拡張機能・履歴の寄与・受信箱・レジストリ）をリポジトリから削除できます。</p>
+        <div id="device-manage-list" class="list"></div>
+        <div class="divider"></div>
+        <div class="row wrap">
+          <button id="btn-reset-cloud" class="btn danger">クラウドの同期データを削除</button>
+          <span class="muted small">保管庫（vault.json）は残し、暗号化データファイルのみ削除します。次回同期でこの端末のデータが再アップロードされます。</span>
+        </div>
+        <div id="manage-error" class="banner error hidden"></div>
       </section>
 
       <footer class="small muted">

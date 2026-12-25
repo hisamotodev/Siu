@@ -42,6 +42,7 @@ function render() {
   renderVault(s);
   renderSettings(s);
   renderStatusPanel(s);
+  renderDeviceManagement(s);
 }
 
 function populateInputs(s) {
@@ -53,6 +54,16 @@ function populateInputs(s) {
   set('device-name', s.settings.deviceName || '');
   set('interval', s.settings.syncIntervalMinutes || 5);
   $('auto-sync').checked = Boolean(s.settings.autoSync);
+  const autoLock = String(s.settings.autoLockMinutes || 0);
+  const autoLockSelect = $('auto-lock');
+  if (![...autoLockSelect.options].some((o) => o.value === autoLock)) {
+    autoLockSelect.appendChild(h('option', { value: autoLock, text: `${autoLock} 分` }));
+  }
+  autoLockSelect.value = autoLock;
+  for (const scope of ['bookmarks', 'history', 'tabs', 'extensions']) {
+    $(`scope-${scope}`).checked = s.settings.scopes?.[scope] !== false;
+  }
+  set('excluded-domains', (s.settings.excludedDomains || []).join('\n'));
 }
 
 function renderCapabilities(s) {
@@ -411,13 +422,14 @@ async function handleVaultCreate() {
   btn.disabled = true;
   btn.textContent = '作成中…';
   try {
-    await send('vault:create', {
+    const res = await send('vault:create', {
       passphrase,
       remember: $('remember-create').checked,
     });
     $('vault-pass').value = '';
     $('vault-pass2').value = '';
     resetGeneratedPreview();
+    if (res.recoveryCode) showRecoveryCode(res.recoveryCode);
     showToast('暗号化保管庫を作成しました');
     await load();
   } catch (err) {
@@ -490,6 +502,14 @@ async function handleSaveSettings() {
       deviceName: $('device-name').value.trim(),
       syncIntervalMinutes: Number($('interval').value),
       autoSync: $('auto-sync').checked,
+      autoLockMinutes: Number($('auto-lock').value),
+      excludedDomains: $('excluded-domains').value,
+      scopes: {
+        bookmarks: $('scope-bookmarks').checked,
+        history: $('scope-history').checked,
+        tabs: $('scope-tabs').checked,
+        extensions: $('scope-extensions').checked,
+      },
     });
     $('settings-msg').textContent = '保存しました';
     showToast('設定を保存しました');
@@ -524,6 +544,72 @@ async function handleSyncNow() {
   }
 }
 
+async function handleCreateRecovery() {
+  hideError('vault-error');
+  const btn = $('btn-create-recovery');
+  btn.disabled = true;
+  try {
+    const res = await send('vault:create-recovery');
+    showRecoveryCode(res.recoveryCode);
+    showToast('リカバリーコードを生成しました（以前のコードは無効になりました）');
+  } catch (err) {
+    showError('vault-error', err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleChangePassphrase() {
+  hideError('vault-error');
+  const current = $('change-current').value;
+  const next = $('change-new').value;
+  const confirmNext = $('change-new2').value;
+  if (next.length < 10) {
+    showError('vault-error', '新しいパスフレーズは 10 文字以上にしてください。');
+    return;
+  }
+  if (next !== confirmNext) {
+    showError('vault-error', '新しいパスフレーズ（確認）が一致しません。');
+    return;
+  }
+  const btn = $('btn-change-passphrase');
+  btn.disabled = true;
+  btn.textContent = '変更中…';
+  try {
+    const res = await send('vault:change-passphrase', {
+      currentPassphrase: current,
+      newPassphrase: next,
+    });
+    $('change-current').value = '';
+    $('change-new').value = '';
+    $('change-new2').value = '';
+    if (res.recoveryCode) showRecoveryCode(res.recoveryCode);
+    showToast('パスフレーズを変更しました。他端末では再ロック解除が必要です');
+    await load();
+  } catch (err) {
+    showError('vault-error', err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'パスフレーズを変更';
+  }
+}
+
+async function handleResetCloud() {
+  if (!window.confirm('クラウド上の同期データ（ブックマーク・履歴・タブ・拡張機能・バックアップ・受信箱）をすべて削除します。よろしいですか？保管庫は残ります。')) return;
+  const btn = $('btn-reset-cloud');
+  btn.disabled = true;
+  hideError('manage-error');
+  try {
+    const res = await send('cloud:reset');
+    showToast(`${res.deleted} 個のファイルを削除しました。次回同期でこの端末のデータが再アップロードされます`);
+    await load();
+  } catch (err) {
+    showError('manage-error', err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function handleHistoryResync() {
   const btn = $('btn-history-resync');
   const previous = btn.textContent;
@@ -547,6 +633,52 @@ async function handleHistoryResync() {
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
+
+function showRecoveryCode(code) {
+  if (!code) return;
+  $('recovery-code').textContent = code;
+  $('recovery-panel').classList.remove('hidden');
+  $('recovery-panel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function renderDeviceManagement(s) {
+  const list = $('device-manage-list');
+  if (!list) return;
+  clear(list);
+  const devices = Object.values(s.devices || {});
+  if (devices.length === 0) {
+    list.appendChild(h('div', { class: 'empty', text: '同期済みの端末はまだありません。' }));
+    return;
+  }
+  for (const device of devices) {
+    const isSelf = device.id === s.settings.deviceId;
+    const row = h('div', { class: 'list-item' },
+      h('div', { class: 'info' },
+        h('div', { class: 'title', text: device.name || device.id.slice(0, 8) }),
+        h('div', { class: 'sub', text: `${device.id.slice(0, 8)}… ${device.platform || ''}` }),
+      ),
+    );
+    if (isSelf) {
+      row.appendChild(h('span', { class: 'pill ok', text: 'この端末' }));
+    } else {
+      const btn = h('button', { class: 'btn small danger', text: 'この端末のデータを削除' });
+      btn.onclick = async () => {
+        if (!window.confirm(`「${device.name || device.id}」の同期データ（タブ・拡張機能・履歴・受信箱）をリポジトリから削除します。よろしいですか？`)) return;
+        btn.disabled = true;
+        try {
+          const res = await send('devices:remove', { deviceId: device.id });
+          showToast(`削除しました（${res.deletedFiles} ファイル）`);
+          await load();
+        } catch (err) {
+          showError('manage-error', err.message);
+          btn.disabled = false;
+        }
+      };
+      row.appendChild(btn);
+    }
+    list.appendChild(row);
+  }
+}
 
 function resetGeneratedPreview() {
   const preview = $('generator-preview');
@@ -579,6 +711,26 @@ function bindEvents() {
     event.preventDefault();
     handleVaultUnlock();
   });
+  $('change-passphrase-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    handleChangePassphrase();
+  });
+  $('btn-create-recovery').onclick = handleCreateRecovery;
+  $('btn-copy-recovery').onclick = async () => {
+    const code = $('recovery-code').textContent.trim();
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('リカバリーコードをコピーしました');
+    } catch {
+      showToast('コピーできませんでした');
+    }
+  };
+  $('btn-close-recovery').onclick = () => {
+    $('recovery-panel').classList.add('hidden');
+    $('recovery-code').textContent = '';
+  };
+  $('btn-reset-cloud').onclick = handleResetCloud;
   $('btn-generate').onclick = handleGeneratePassphrase;
   $('btn-copy-generated').onclick = async () => {
     const value = $('generated-passphrase').textContent;

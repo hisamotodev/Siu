@@ -127,3 +127,23 @@
 .bm-folder > summary .bm-delete {
   margin-left: 6px;
 }
+
+#import-parent select {
+  width: 100%;
+}
+
+.import-label {
+  cursor: pointer;
+  margin: 0;
+  width: 100%;
+}
+
+#backup-card,
+#deleted-card {
+  margin-bottom: 12px;
+}
+
+#backup-card .list-item,
+#deleted-card .list-item {
+  gap: 10px;
+}

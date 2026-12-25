@@ -246,10 +246,10 @@ export function diffLocalBookmarks(prev, current, { now, deviceId, rootsSupporte
     out[guid] = {
       guid,
       parentGuid: p.parentGuid ?? null,
-      title: '',
-      url: null,
+      title: p.title ?? '',
+      url: p.url || null,
       dateAdded: p.dateAdded || 0,
-      order: 0,
+      order: typeof p.order === 'number' ? p.order : 0,
       updatedAt: now,
       updatedBy: deviceId,
       deletedAt: now,

@@ -6,11 +6,21 @@
 import { base64ToBytes, bytesToBase64, randomId } from '../shared/bytes.js';
 import { DEFAULT_REPO_NAME } from './github.js';
 
+export const DEFAULT_SCOPES = {
+  bookmarks: true,
+  history: true,
+  tabs: true,
+  extensions: true,
+};
+
 export const DEFAULT_SETTINGS = {
   repoName: DEFAULT_REPO_NAME,
   autoSync: true,
   syncIntervalMinutes: 5,
   rememberKey: false,
+  autoLockMinutes: 0,
+  excludedDomains: [],
+  scopes: { ...DEFAULT_SCOPES },
   deviceId: '',
   deviceName: '',
 };
@@ -65,7 +75,12 @@ export function defaultDeviceName() {
 
 export async function getSettings() {
   const stored = (await getKey(localArea(), 'settings', {})) || {};
-  const settings = { ...DEFAULT_SETTINGS, ...stored };
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...stored,
+    scopes: { ...DEFAULT_SCOPES, ...(stored.scopes || {}) },
+    excludedDomains: Array.isArray(stored.excludedDomains) ? stored.excludedDomains : [],
+  };
   let dirty = false;
   if (!settings.deviceId) {
     settings.deviceId = randomId();
@@ -83,6 +98,7 @@ export async function saveSettings(patch) {
   const current = await getSettings();
   const next = { ...current, ...patch };
   next.syncIntervalMinutes = clampInterval(next.syncIntervalMinutes);
+  next.scopes = { ...DEFAULT_SCOPES, ...(next.scopes || {}) };
   await setKey(localArea(), 'settings', next);
   return next;
 }
@@ -243,6 +259,35 @@ export async function getTabsState() {
 
 export async function setTabsState(state) {
   await setKey(localArea(), 'tabsState', state);
+}
+
+// ---- Activity / auto-lock --------------------------------------------------
+
+export async function touchActivity(now = Date.now()) {
+  await setKey(sessionArea(), 'lastActivityAt', now);
+  return now;
+}
+
+export async function getLastActivityAt() {
+  return getKey(sessionArea(), 'lastActivityAt', 0);
+}
+
+// ---- Recently closed tabs & tab metadata cache ----------------------------
+
+export async function getRecentlyClosedTabs() {
+  return (await getKey(localArea(), 'recentlyClosedTabs', [])) || [];
+}
+
+export async function setRecentlyClosedTabs(list) {
+  await setKey(localArea(), 'recentlyClosedTabs', Array.isArray(list) ? list.slice(0, 25) : []);
+}
+
+export async function getTabInfoCache() {
+  return (await getKey(sessionArea(), 'tabInfoCache', {})) || {};
+}
+
+export async function setTabInfoCache(cache) {
+  await setKey(sessionArea(), 'tabInfoCache', cache || {});
 }
 
 // ---- Extensions inventory state -------------------------------------------

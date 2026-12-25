@@ -75,3 +75,44 @@
   justify-content: center;
   margin-top: 12px;
 }
+
+.history-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+}
+
+.history-entry:hover {
+  background: var(--surface-2);
+}
+
+.history-entry > .history-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-entry > .history-item:hover {
+  background: transparent;
+}
+
+.history-entry > .btn {
+  flex: none;
+  margin-right: 6px;
+}
+
+.fav {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  flex: none;
+}
+
+.field-action .btn {
+  width: 100%;
+}
+
+.import-label {
+  cursor: pointer;
+  margin: 0;
+}

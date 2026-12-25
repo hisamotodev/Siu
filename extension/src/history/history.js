@@ -28,10 +28,24 @@ $('search').addEventListener('input', () => {
     renderList(true);
   }, 150);
 });
+$('period-filter').onchange = () => {
+  applyFilter();
+  renderList(true);
+};
+$('device-filter').onchange = () => {
+  applyFilter();
+  renderList(true);
+};
 $('btn-more').onclick = () => {
   rendered += PAGE_SIZE;
   renderList(false);
 };
+$('btn-export-json').onclick = exportJson;
+$('btn-export-csv').onclick = exportCsv;
+$('import-file').onchange = handleImport;
+
+const initialQuery = new URLSearchParams(location.search).get('q');
+if (initialQuery) $('search').value = initialQuery;
 
 load();
 
@@ -44,6 +58,15 @@ async function load() {
   try {
     const data = await send('data:unifiedHistory', { limit: 0 });
     allEntries = data.entries || [];
+    const deviceSelect = $('device-filter');
+    const previous = deviceSelect.value;
+    clear(deviceSelect);
+    deviceSelect.appendChild(h('option', { value: '', text: 'すべての端末' }));
+    const devices = [...new Set(allEntries.flatMap((e) => e.deviceNames || []))].sort();
+    for (const name of devices) {
+      deviceSelect.appendChild(h('option', { value: name, text: name }));
+    }
+    if ([...deviceSelect.options].some((o) => o.value === previous)) deviceSelect.value = previous;
     applyFilter();
     renderList(true);
   } catch (err) {
@@ -71,14 +94,16 @@ function renderErrorCard(err) {
 
 function applyFilter() {
   const terms = $('search').value.toLowerCase().split(/\s+/).filter(Boolean);
-  if (terms.length === 0) {
-    filtered = allEntries;
-  } else {
-    filtered = allEntries.filter((entry) => {
-      const haystack = `${entry.title || ''} ${entry.url || ''}`.toLowerCase();
-      return terms.every((term) => haystack.includes(term));
-    });
-  }
+  const days = Number($('period-filter').value) || 0;
+  const since = days > 0 ? Date.now() - days * 86400000 : 0;
+  const device = $('device-filter').value;
+  filtered = allEntries.filter((entry) => {
+    if (since && (entry.lastVisitTime || 0) < since) return false;
+    if (device && !(entry.deviceNames || []).includes(device)) return false;
+    if (terms.length === 0) return true;
+    const haystack = `${entry.title || ''} ${entry.url || ''}`.toLowerCase();
+    return terms.every((term) => haystack.includes(term));
+  });
 }
 
 function renderList(reset) {
@@ -91,8 +116,8 @@ function renderList(reset) {
   $('summary').textContent =
     total === 0
       ? '同期された履歴はまだありません。ブックマーク・履歴・タブを同期するとここに表示されます。'
-      : `${total} 件中 ${filtered.length} 件が検索に一致` +
-        (filtered.length > 0 ? `（表示: ${Math.min(rendered + PAGE_SIZE, filtered.length)} 件）` : '');
+      : `全 ${total} 件中 ${filtered.length} 件を表示対象にしています` +
+        (filtered.length > 0 ? `（表示済み: ${Math.min(rendered + PAGE_SIZE, filtered.length)} 件）` : '');
   const slice = filtered.slice(rendered, rendered + PAGE_SIZE);
   for (const entry of slice) {
     list.appendChild(renderEntry(entry));
@@ -104,6 +129,23 @@ function renderList(reset) {
     more.textContent = `もっと表示（残り ${filtered.length - rendered} 件）`;
   } else {
     more.classList.add('hidden');
+  }
+}
+
+function faviconEl(entry) {
+  const letter = h('span', { class: 'fav-letter', text: faviconLetter(entry.url, entry.title) });
+  try {
+    const img = h('img', {
+      class: 'fav',
+      alt: '',
+      width: '16',
+      height: '16',
+      src: chrome.runtime.getURL(`/_favicon/?pageUrl=${encodeURIComponent(entry.url)}&size=32`),
+    });
+    img.onerror = () => img.replaceWith(letter);
+    return img;
+  } catch {
+    return letter;
   }
 }
 
@@ -121,12 +163,12 @@ function renderEntry(entry) {
     devices.appendChild(h('span', { class: 'pill', text: name }));
   }
   meta.appendChild(devices);
-  return h('button', {
+  const main = h('button', {
     class: 'history-item',
     title: entry.url,
     onclick: () => openTab(entry.url),
   },
-    h('span', { class: 'fav-letter', text: faviconLetter(entry.url, entry.title) }),
+    faviconEl(entry),
     h('span', { class: 'info' },
       h('span', { class: 'title', text: entry.title || entry.url }),
       h('span', {
@@ -136,6 +178,87 @@ function renderEntry(entry) {
     ),
     meta,
   );
+  const copyBtn = h('button', {
+    class: 'btn small ghost',
+    title: 'URL をコピー',
+    text: 'コピー',
+    onclick: async (event) => {
+      event.stopPropagation();
+      try {
+        await navigator.clipboard.writeText(entry.url);
+        showToast('URL をコピーしました');
+      } catch {
+        showToast('コピーできませんでした');
+      }
+    },
+  });
+  return h('div', { class: 'history-entry' }, main, copyBtn);
 }
 
-void showToast;
+function downloadFile(name, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportJson() {
+  if (filtered.length === 0) {
+    showToast('エクスポート対象の履歴がありません');
+    return;
+  }
+  const data = filtered.map((e) => ({
+    url: e.url,
+    title: e.title,
+    lastVisitTime: e.lastVisitTime,
+    visitCount: e.visitCount,
+    typedCount: e.typedCount,
+    devices: e.deviceNames || [],
+  }));
+  downloadFile('siu-history.json', JSON.stringify({ exportedAt: new Date().toISOString(), entries: data }, null, 2), 'application/json');
+  showToast(`${data.length} 件を JSON エクスポートしました`);
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function exportCsv() {
+  if (filtered.length === 0) {
+    showToast('エクスポート対象の履歴がありません');
+    return;
+  }
+  const lines = ['url,title,lastVisitTime,visitCount,typedCount,devices'];
+  for (const e of filtered) {
+    lines.push(
+      [e.url, e.title, e.lastVisitTime, e.visitCount, e.typedCount, (e.deviceNames || []).join('|')]
+        .map(csvCell)
+        .join(','),
+    );
+  }
+  downloadFile('siu-history.csv', lines.join('\n') + '\n', 'text/csv');
+  showToast(`${filtered.length} 件を CSV エクスポートしました`);
+}
+
+async function handleImport(event) {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const entries = Array.isArray(parsed) ? parsed : parsed?.entries;
+    if (!Array.isArray(entries)) throw new Error('JSON の形式が不正です（entries 配列が必要です）。');
+    const res = await send('history:import', { entries });
+    showToast(`${res.imported ?? 0} 件の履歴を取り込みました`);
+    await load();
+  } catch (err) {
+    showToast(err.message || 'インポートに失敗しました');
+  } finally {
+    input.value = '';
+  }
+}

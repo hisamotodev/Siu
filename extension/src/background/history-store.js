@@ -124,7 +124,7 @@ export class LocalHistoryStore {
    * Batch import. `full: true` replaces the whole local source map (used for
    * the first sync and manual full re-import); otherwise entries are upserted.
    */
-  async importItems(items, { full = false, now = this.now() } = {}) {
+  async importItems(items, { full = false, now = this.now(), updateIncremental = true } = {}) {
     await this.init();
     if (full) this.state.entries = {};
     let count = 0;
@@ -149,7 +149,7 @@ export class LocalHistoryStore {
       this.state.fullImportAt = now;
       this.state.lastIncrementalAt = now;
       for (const index of allShardIndices()) this.state.dirtyShards.add(index);
-    } else {
+    } else if (updateIncremental) {
       this.state.lastIncrementalAt = now;
     }
     await this.persist();

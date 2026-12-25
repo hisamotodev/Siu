@@ -3,13 +3,21 @@
 
 import { resolveClientId } from '../shared/build-config.js';
 import { verifyVaultKey } from '../shared/crypto.js';
+import { parseExcludedDomains } from '../shared/url-filter.js';
 import { queryLocalExtensions, storeUrlForExtension } from './extensions-sync.js';
 import { GitHubClient, pollDeviceFlow, startDeviceFlow } from './github.js';
 import * as store from './store.js';
 import * as engine from './sync-engine.js';
-import { createVaultInRepo, fetchVaultMeta, joinVault } from './vault.js';
+import {
+  addRecoveryInRepo,
+  createVaultInRepo,
+  fetchVaultMeta,
+  joinVault,
+  rotateVaultInRepo,
+} from './vault.js';
 
 const ALARM_NAME = 'siu-periodic';
+const AUTOLOCK_ALARM = 'siu-autolock';
 const REPO_NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 
 class HandlerError extends Error {
@@ -124,6 +132,9 @@ async function getStatusSummary() {
       autoSync: settings.autoSync,
       syncIntervalMinutes: settings.syncIntervalMinutes,
       rememberKey: settings.rememberKey,
+      autoLockMinutes: settings.autoLockMinutes || 0,
+      excludedDomains: settings.excludedDomains || [],
+      scopes: settings.scopes,
       deviceId: settings.deviceId,
       deviceName: settings.deviceName,
     },
@@ -302,14 +313,21 @@ async function handleVaultCreate({ passphrase, remember }) {
   }
   const settings = await store.getSettings();
   const client = new GitHubClient({ token: auth.token });
-  const { meta, keyBytes } = await createVaultInRepo(client, repo, String(passphrase || ''), {
-    deviceId: settings.deviceId,
-  });
+  const { meta, keyBytes, recoveryCode } = await createVaultInRepo(
+    client,
+    repo,
+    String(passphrase || ''),
+    { deviceId: settings.deviceId },
+  );
   await store.setVaultMeta(meta);
   await store.setVaultKey(keyBytes, { remember: Boolean(remember) });
   await store.saveSettings({ rememberKey: Boolean(remember) });
   await resetCachesForNewVault();
-  return { ok: true, vault: { exists: true, unlocked: true, iterations: meta.iterations } };
+  return {
+    ok: true,
+    vault: { exists: true, unlocked: true, iterations: meta.iterations },
+    recoveryCode,
+  };
 }
 
 async function handleVaultUnlock({ passphrase, remember }) {
@@ -320,11 +338,44 @@ async function handleVaultUnlock({ passphrase, remember }) {
     throw new HandlerError('先に同期リポジトリを接続してください。', 'NO_REPO');
   }
   const client = new GitHubClient({ token: auth.token });
-  const { meta, keyBytes } = await joinVault(client, repo, String(passphrase || ''));
+  const { meta, keyBytes, method } = await joinVault(client, repo, String(passphrase || ''));
   await store.setVaultMeta(meta);
   await store.setVaultKey(keyBytes, { remember: Boolean(remember) });
   await store.saveSettings({ rememberKey: Boolean(remember) });
-  return { ok: true };
+  return { ok: true, method };
+}
+
+async function handleVaultCreateRecovery() {
+  const auth = await store.getAuth();
+  if (!auth?.token) throw new HandlerError('GitHub にサインインしてください。', 'NO_AUTH');
+  const repo = await store.getRepoConfig();
+  if (!repo?.owner || !repo?.name) throw new HandlerError('リポジトリが接続されていません。', 'NO_REPO');
+  const keyBytes = await store.getVaultKeyBytes();
+  if (!keyBytes) throw new HandlerError('保管庫がロックされています。先にロック解除してください。', 'LOCKED');
+  const client = new GitHubClient({ token: auth.token });
+  const { meta, recoveryCode } = await addRecoveryInRepo(client, repo, keyBytes);
+  await store.setVaultMeta(meta);
+  return { ok: true, recoveryCode };
+}
+
+async function handleChangePassphrase({ currentPassphrase, newPassphrase, remember }) {
+  const auth = await store.getAuth();
+  if (!auth?.token) throw new HandlerError('GitHub にサインインしてください。', 'NO_AUTH');
+  const repo = await store.getRepoConfig();
+  if (!repo?.owner || !repo?.name) throw new HandlerError('リポジトリが接続されていません。', 'NO_REPO');
+  const settings = await store.getSettings();
+  const client = new GitHubClient({ token: auth.token });
+  const { meta, keyBytes, recoveryCode } = await rotateVaultInRepo(client, repo, {
+    oldPassphrase: String(currentPassphrase || ''),
+    newPassphrase: String(newPassphrase || ''),
+    deviceId: settings.deviceId,
+  });
+  const rememberKey = remember === undefined ? settings.rememberKey : Boolean(remember);
+  await store.setVaultMeta(meta);
+  await store.setVaultKey(keyBytes, { remember: rememberKey });
+  await store.saveSettings({ rememberKey });
+  await store.removeKey(chrome.storage.local, 'fileCache');
+  return { ok: true, recoveryCode, vault: { iterations: meta.iterations } };
 }
 
 async function handleVaultLock() {
@@ -363,6 +414,7 @@ async function handleDataExtensions() {
 }
 
 async function handleOptionsSave(patch = {}) {
+  const previous = await store.getSettings();
   const allowed = {};
   if (typeof patch.repoName === 'string') {
     const name = patch.repoName.trim();
@@ -382,6 +434,21 @@ async function handleOptionsSave(patch = {}) {
     allowed.deviceName = patch.deviceName.trim().slice(0, 80) || store.defaultDeviceName();
   }
   if (typeof patch.rememberKey === 'boolean') allowed.rememberKey = patch.rememberKey;
+  if (patch.autoLockMinutes !== undefined) {
+    const n = Number(patch.autoLockMinutes);
+    allowed.autoLockMinutes = Number.isFinite(n) && n > 0 ? Math.min(1440, Math.round(n)) : 0;
+  }
+  if (patch.excludedDomains !== undefined) {
+    allowed.excludedDomains = parseExcludedDomains(patch.excludedDomains);
+  }
+  if (patch.scopes && typeof patch.scopes === 'object') {
+    allowed.scopes = {
+      bookmarks: patch.scopes.bookmarks !== false,
+      history: patch.scopes.history !== false,
+      tabs: patch.scopes.tabs !== false,
+      extensions: patch.scopes.extensions !== false,
+    };
+  }
   const next = await store.saveSettings(allowed);
 
   if ('rememberKey' in allowed) {
@@ -389,8 +456,57 @@ async function handleOptionsSave(patch = {}) {
     if (keyBytes) await store.setVaultKey(keyBytes, { remember: next.rememberKey });
     else if (!next.rememberKey) await store.removeKey(chrome.storage.local, 'vaultKeySaved');
   }
+  const excludedChanged =
+    JSON.stringify(previous.excludedDomains || []) !== JSON.stringify(next.excludedDomains || []);
+  if (excludedChanged) {
+    await engine.markAllHistoryDirty();
+    scheduleSync('settings-excluded', ['history', 'tabs'], 300, 'settings-excluded');
+  }
+  const scopesChanged =
+    JSON.stringify(previous.scopes || {}) !== JSON.stringify(next.scopes || {});
+  if (scopesChanged) {
+    scheduleSync('settings-scopes', engine.ALL_SCOPES, 300, 'settings-scopes');
+  }
+  if (previous.autoLockMinutes !== next.autoLockMinutes) {
+    await scheduleAutoLock(next.autoLockMinutes);
+  }
   await updateAlarm();
   return { ok: true };
+}
+
+async function scheduleAutoLock(minutes) {
+  const m = Number(minutes) || 0;
+  if (m <= 0) {
+    await chrome.alarms.clear(AUTOLOCK_ALARM);
+    return;
+  }
+  if (!(await store.isVaultUnlocked())) return;
+  await store.touchActivity(Date.now());
+  await chrome.alarms.create(AUTOLOCK_ALARM, { delayInMinutes: Math.max(1, m) });
+}
+
+async function handleAutoLockAlarm() {
+  const settings = await store.getSettings();
+  const minutes = Number(settings.autoLockMinutes) || 0;
+  if (minutes <= 0) return;
+  if (!(await store.isVaultUnlocked())) return;
+  const last = await store.getLastActivityAt();
+  if (!last) {
+    await store.touchActivity(Date.now());
+    await chrome.alarms.create(AUTOLOCK_ALARM, { delayInMinutes: Math.max(1, minutes) });
+    return;
+  }
+  const elapsed = Date.now() - last;
+  const timeout = minutes * 60000;
+  if (elapsed >= timeout - 2000) {
+    await store.clearVaultKey();
+    await store.saveSettings({ rememberKey: false });
+    await refreshBadge();
+  } else {
+    await chrome.alarms.create(AUTOLOCK_ALARM, {
+      delayInMinutes: Math.max(1, (timeout - elapsed) / 60000),
+    });
+  }
 }
 
 async function handleMessage(message) {
@@ -478,6 +594,12 @@ async function handleMessage(message) {
     case 'vault:lock':
       return handleVaultLock();
 
+    case 'vault:create-recovery':
+      return handleVaultCreateRecovery();
+
+    case 'vault:change-passphrase':
+      return handleChangePassphrase(payload);
+
     case 'sync:now':
       return triggerSync({ scopes: engine.ALL_SCOPES, force: Boolean(payload.force), reason: 'manual' });
 
@@ -497,6 +619,46 @@ async function handleMessage(message) {
 
     case 'data:extensions':
       return handleDataExtensions();
+
+    case 'data:bookmarkBackups':
+      return { backups: await engine.listBookmarkBackups() };
+
+    case 'bookmarks:restoreBackup':
+      return engine.restoreBookmarkBackup({ path: payload.path });
+
+    case 'bookmarks:restoreDeleted':
+      return engine.restoreDeletedBookmark({ guid: payload.guid });
+
+    case 'bookmarks:import': {
+      const res = await engine.importBookmarks({ parentGuid: payload.parentGuid, items: payload.items || [] });
+      const sync = await triggerSync({ scopes: ['bookmarks'], reason: 'bookmarks-import' });
+      return { ...res, sync };
+    }
+
+    case 'history:import': {
+      const res = await engine.importHistoryEntries({ entries: payload.entries || [] });
+      const sync = await triggerSync({ scopes: ['history'], reason: 'history-import' });
+      return { ...res, sync };
+    }
+
+    case 'data:inbox':
+      return engine.getInboxForUi();
+
+    case 'inbox:send':
+      return engine.sendTabToDevice({
+        targetDeviceId: payload.targetDeviceId,
+        url: payload.url,
+        title: payload.title,
+      });
+
+    case 'inbox:remove':
+      return { removed: await engine.removeInboxItem({ itemId: payload.itemId }) };
+
+    case 'devices:remove':
+      return engine.removeDevice({ deviceId: payload.deviceId });
+
+    case 'cloud:reset':
+      return engine.resetCloudData();
 
     case 'extensions:refresh':
       attachManagementListeners();
@@ -529,7 +691,20 @@ async function handleMessage(message) {
   }
 }
 
+async function touchUserActivity() {
+  try {
+    const settings = await store.getSettings();
+    const minutes = Number(settings.autoLockMinutes) || 0;
+    if (minutes <= 0) return;
+    await store.touchActivity(Date.now());
+    await chrome.alarms.create(AUTOLOCK_ALARM, { delayInMinutes: Math.max(1, minutes) });
+  } catch {
+    // ignore
+  }
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  touchUserActivity().catch(() => {});
   handleMessage(message)
     .then((data) => sendResponse({ ok: true, data }))
     .catch((err) =>
@@ -558,6 +733,10 @@ chrome.runtime.onStartup.addListener(() => {
   (async () => {
     await updateAlarm();
     await refreshBadge();
+    const settings = await store.getSettings();
+    if (settings.autoLockMinutes > 0 && (await store.isVaultUnlocked())) {
+      await scheduleAutoLock(settings.autoLockMinutes);
+    }
     await autoSync(engine.ALL_SCOPES, 'startup');
   })().catch(() => {});
 });
@@ -565,6 +744,8 @@ chrome.runtime.onStartup.addListener(() => {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm?.name === ALARM_NAME) {
     autoSync(engine.ALL_SCOPES, 'alarm').catch(() => {});
+  } else if (alarm?.name === AUTOLOCK_ALARM) {
+    handleAutoLockAlarm().catch(() => {});
   }
 });
 
@@ -622,6 +803,7 @@ if (chrome.tabs) {
   for (const eventName of tabEvents) {
     if (!chrome.tabs[eventName]?.addListener) continue;
     chrome.tabs[eventName].addListener((...args) => {
+      trackTabEvent(eventName, args).catch(() => {});
       if (eventName === 'onUpdated' && !engine.getCapabilities().nativeHistory) {
         const changeInfo = args[1] || {};
         const tab = args[2] || {};
@@ -640,6 +822,114 @@ if (chrome.tabs) {
       scheduleSync('tabs', ['tabs'], 4000, 'tabs-event');
     });
   }
+
+  initTabTracking().catch(() => {});
+}
+
+// Track tab url/title in memory+session cache so onRemoved can record recently
+// closed tabs without requiring the "sessions" permission.
+let tabInfoCache = null;
+
+async function ensureTabInfoCache() {
+  if (!tabInfoCache) tabInfoCache = await store.getTabInfoCache();
+  return tabInfoCache;
+}
+
+async function initTabTracking() {
+  try {
+    await ensureTabInfoCache();
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs || []) {
+      if (!tab || tab.id === undefined) continue;
+      tabInfoCache[tab.id] = { url: tab.url || '', title: tab.title || '' };
+    }
+    await store.setTabInfoCache(tabInfoCache);
+  } catch {
+    // ignore
+  }
+}
+
+async function addRecentlyClosed(entry) {
+  if (!entry || !/^https?:\/\//i.test(entry.url || '')) return;
+  await scheduleSync('recently-closed', ['tabs'], 3000, 'recently-closed');
+  const list = await store.getRecentlyClosedTabs();
+  list.unshift(entry);
+  const seen = new Set();
+  const deduped = [];
+  for (const item of list) {
+    if (!item?.url || seen.has(item.url)) continue;
+    seen.add(item.url);
+    deduped.push(item);
+    if (deduped.length >= 25) break;
+  }
+  await store.setRecentlyClosedTabs(deduped);
+}
+
+async function trackTabEvent(eventName, args) {
+  const cache = await ensureTabInfoCache();
+  let dirty = false;
+  if (eventName === 'onCreated' || eventName === 'onUpdated') {
+    const tab = eventName === 'onCreated' ? args[0] : args[2];
+    const tabId = eventName === 'onCreated' ? tab?.id : args[0];
+    if (tabId !== undefined) {
+      const prev = cache[tabId] || {};
+      const next = {
+        url: tab?.url || prev.url || '',
+        title: tab?.title || prev.title || '',
+      };
+      if (next.url !== prev.url || next.title !== prev.title) {
+        cache[tabId] = next;
+        dirty = true;
+      }
+    }
+  } else if (eventName === 'onRemoved') {
+    const tabId = args[0];
+    const info = cache[tabId];
+    delete cache[tabId];
+    dirty = true;
+    if (info?.url && /^https?:\/\//i.test(info.url)) {
+      await addRecentlyClosed({ url: info.url, title: info.title || info.url, closedAt: Date.now() });
+    }
+  } else if (eventName === 'onReplaced') {
+    const added = args[0];
+    const removed = args[1];
+    if (removed !== undefined && cache[removed]) {
+      cache[added] = cache[removed];
+      delete cache[removed];
+      dirty = true;
+    }
+  }
+  if (dirty) await store.setTabInfoCache(cache);
+}
+
+// Omnibox: "siu <query>" searches synced bookmarks + this device's history.
+if (chrome.omnibox) {
+  const escapeXml = (s) =>
+    String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  chrome.omnibox.setDefaultSuggestion({ description: 'Siu: 同期ブックマーク / この端末の履歴を検索' });
+  chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+    engine
+      .searchLocalIndex(text)
+      .then((results) => {
+        suggest(
+          results.map((r) => ({
+            content: r.url,
+            description: `${escapeXml(r.title)} — <url>${escapeXml(r.url)}</url>`,
+          })),
+        );
+      })
+      .catch(() => suggest([]));
+  });
+  chrome.omnibox.onInputEntered.addListener((text) => {
+    const value = String(text || '').trim();
+    if (/^https?:\/\//i.test(value)) {
+      chrome.tabs.create({ url: value });
+    } else {
+      chrome.tabs.create({
+        url: chrome.runtime.getURL(`src/history/history.html?q=${encodeURIComponent(value)}`),
+      });
+    }
+  });
 }
 
 // Installed-extension inventory events (available once the optional

@@ -9,6 +9,7 @@
     "bookmarks",
     "history",
     "tabs",
+    "favicon",
     "storage",
     "alarms",
     "unlimitedStorage"
@@ -16,6 +17,9 @@
   "optional_permissions": [
     "management"
   ],
+  "omnibox": {
+    "keyword": "siu"
+  },
   "host_permissions": [
     "https://api.github.com/*",
     "https://github.com/login/*"

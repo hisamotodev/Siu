@@ -134,3 +134,24 @@
   flex-direction: column;
   gap: 8px;
 }
+
+.inbox-row select {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.closed-list {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.closed-list summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 4px 6px;
+}
+
+.card select {
+  width: 100%;
+}

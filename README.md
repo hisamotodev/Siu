@@ -18,6 +18,13 @@
 | 履歴の統合同期 | 各端末の履歴を URL 単位で統合し、全端末の履歴を「同期履歴」ページで検索・閲覧可能 |
 | タブ同期 | 各端末で開いているタブ（http/https）を暗号化して共有。他端末のタブをワンクリックで開く |
 | 拡張機能の同期 | 各端末にインストールされたブラウザ拡張機能の一覧（名前・バージョン・有効/無効）を暗号化して共有。未導入のものはストアページを開いて導入、ローカルでは有効/無効の切替も可能（任意権限 `management` を許可した端末のみ） |
+| パスフレーズ変更・リカバリー | 全ファイルを新しい鍵で再暗号化する鍵ローテーション、パスフレーズを忘れたとき用のリカバリーコード（24 文字）|
+| 自動ロック | 指定時間無操作で記憶中の鍵を破棄。共用 PC 向け |
+| 同期しないドメイン | 指定したドメイン（サブドメイン含む）を履歴・タブ同期から除外 |
+| ブックマーク復元 | 削除したブックマークの復元（90 日以内）、日次暗号化バックアップ（最大 30 日）からの復元、Netscape HTML 入出力 |
+| タブ送信 / 最近閉じたタブ | 開いているタブを他端末の受信箱へ送信、他端末の最近閉じたタブを表示（`sessions` 権限不要）|
+| 検索・履歴強化 | ポップアップのブックマーク検索、オムニボックス（`siu キーワード`）、履歴の期間/端末フィルタ・favicon・URL コピー・JSON/CSV 入出力 |
+| 端末管理 | 不要端末のデータ削除（タブ・拡張機能・履歴寄与・受信箱・レジストリ）、クラウド同期データのリセット |
 | E2E 暗号化 | PBKDF2-SHA256（600,000 回）で鍵導出 + AES-256-GCM。各ファイルはリポジトリ内パスに AAD で紐付け |
 | GitHub SSO | ボタン 1 つで GitHub サインイン（OAuth 2.0 Device Flow）。**Client ID 入力不要**（公開 Client ID を拡張機能に埋め込み）。トークンは端末の拡張機能ストレージにのみ保存 |
 | プライベートリポジトリ | 初回に自動作成（`private: true`）。既存の公開リポジトリを指定した場合は拒否 |
@@ -162,6 +169,7 @@ cd Siu
 | `tabs` | 開いているタブの取得、履歴フォールバック記録 |
 | `storage`, `unlimitedStorage` | 設定・暗号化キャッシュ・仮想ブックマーク・ローカル履歴ソースの保存（`unlimitedStorage` は容量上限の緩和のみで、データへのアクセス権限は増えません） |
 | `alarms` | 定期同期 |
+| `favicon` | 履歴ページでの favicon 表示（`_favicon/` 経由） |
 | `management`（**任意権限**） | この端末の拡張機能一覧の取得と有効/無効の切替。拡張機能ページのボタンから必要なときだけ要求します（未許可でも他端末の一覧は閲覧可能） |
 | `host_permissions: https://api.github.com/*` | GitHub REST API（リポジトリ・Contents の読み書き） |
 | `host_permissions: https://github.com/login/*` | OAuth Device Flow の 2 エンドポイント（`/login/device/code`, `/login/oauth/access_token`）のみ |
@@ -201,6 +209,8 @@ data/history/shard-0.enc ...    # AES-256-GCM: 履歴シャード（全 16 シ�
 data/history/shard-15.enc
 data/tabs/<deviceId>.enc        # AES-256-GCM: 端末ごとの開いているタブのスナップショット
 data/extensions/<deviceId>.enc  # AES-256-GCM: 端末ごとの拡張機能インベントリ（名前・バージョン・有効/無効）
+data/inbox/<deviceId>.enc       # AES-256-GCM: 他端末から送られたタブ（受信箱）
+data/backups/bookmarks/YYYY-MM-DD.enc  # AES-256-GCM: ブックマークの日次バックアップ（最大 30 日）
 ```
 
 ---
@@ -231,7 +241,7 @@ data/extensions/<deviceId>.enc  # AES-256-GCM: 端末ごとの拡張機能イン
 ## 開発
 
 ```bash
-npm test          # ユニット + 統合テスト（75 テスト）
+npm test          # ユニット + 統合テスト（83 テスト）
 npm run icons     # extension/icons/*.png を再生成
 npm run package   # dist/siu-1.0.0.zip を生成
 node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Client ID を設定
@@ -243,8 +253,13 @@ node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Cli
 - パスフレーズ生成（単語リスト 256 語一意性、80/140 bit エントロピー、棄却サンプリングによる偏り除去）
 - ブックマーク差分・LWW マージ・トゥームストーン・並び順
 - ブックマークストア適用（仮想ストア 2 台での収束・追加・削除・移動・未対応ルート保護）
-- 履歴シャードマージ・ソース単位削除・統合ソート
+- 履歴シャードマージ・ソース単位削除・統合ソート・端末パージ
 - 拡張機能インベントリの正規化・暗号化アップロード・未変更スキップ・他端末読み取り
+- リカバリーコードによる解除、鍵ローテーション（再暗号化・ロールバック）、ドメイン除外、ブックマーク HTML 入出力、受信箱の送受信、最近閉じたタブ
+
+### リリース
+
+`v1.0.0` のようなタグを push すると `.github/workflows/release.yml` がテスト・`npm run package` を実行し、`siu-<version>.zip` を GitHub Release に添付します。
 - ローカル履歴ストア / ネイティブ履歴インポート / タブ追跡フォールバック
 - GitHub クライアント（Device Flow、Contents API、ETag/304、競合、レート制限）
 - 擬似ブラウザ 2 台 + インメモリ GitHub による **E2E 同期テスト**（暗号文に平文が漏れないこと、2 回目同期が無送信であること、削除伝播、仮想ブックマーク相互同期、誤鍵で復号不可）
@@ -265,11 +280,13 @@ extension/                 # 拡張機能本体（このフォルダを読み込
       merge-bookmarks.js   # 差分・マージ（純粋ロジック）
       history-store.js     # ローカル履歴ソース / ネイティブ取り込み / 追跡
       history-sync.js      # 履歴シャードのマージ（純粋ロジック）
-      tabs.js              # タブスナップショット
+      tabs.js              # タブスナップショット（最近閉じたタブ含む）
       extensions-sync.js   # 拡張機能インベントリの同期
+      inbox.js             # タブ送信の受信箱
       devices.js           # 端末レジストリ
       store.js             # chrome.storage ヘルパー
-    shared/                # crypto.js, passphrase.js, bytes.js, canonical.js, ui.js, style.css
+    shared/                # crypto.js, passphrase.js, bytes.js, canonical.js, url-filter.js, bookmark-html.js, ui.js, style.css
+    extensions/            # 拡張機能ページ
     popup/ options/ history/ bookmarks/ extensions/
 scripts/                   # アイコン生成・ZIP パッケージング
 tests/                     # node:test（*.test.mjs）
@@ -283,7 +300,7 @@ docs/                      # SECURITY.md, ARCHITECTURE.md
 - Titanium（Android）でネイティブのブックマーク API が無い場合、ブックマークは拡張機能内の仮想ツリーとして同期され、ブラウザ標準のブックマークバーには表示されません。
 - Titanium で履歴 API が無い場合、履歴はインストール以降のタブ移動からのみ記録されます。
 - 他端末の履歴をネイティブ履歴 UI に書き戻すことはしません（API 制約）。
-- パスフレーズ変更（鍵ローテーション）は未対応です。
+- UI は日本語のみです（i18n / 英語 UI は未実装）。
 - 拡張機能はブラウザの API 制約上、自動インストール・自動更新はできません（一覧と有効/無効状態の共有、ストアページへのリンク、ローカルでの有効/無効切替まで）。
 - 端末が `chrome.management` API を提供しない場合、その端末の拡張機能一覧は同期されません（他端末の一覧は閲覧可能）。
 - 添付ファイル・ favicon の同期は行いません。

@@ -1,6 +1,8 @@
+import { buildBookmarksHtml, parseBookmarksHtml } from '../shared/bookmark-html.js';
 import {
   clear,
   faviconLetter,
+  formatDateTime,
   h,
   hostnameOf,
   openExtensionPage,
@@ -18,6 +20,8 @@ $('btn-refresh').onclick = () => load();
 $('btn-sync').onclick = handleSync;
 $('btn-add-bm').onclick = handleAddBookmark;
 $('btn-add-folder').onclick = handleAddFolder;
+$('btn-export-html').onclick = handleExportHtml;
+$('import-file').onchange = handleImportHtml;
 
 load();
 
@@ -28,7 +32,10 @@ async function load() {
     treeData = await send('data:bookmarks');
     renderNote();
     renderToolbar();
+    renderImportFolders();
     renderTree();
+    renderDeleted(treeData.deleted || []);
+    loadBackups();
   } catch (err) {
     clear($('tree'));
     message.appendChild(renderErrorCard(err));
@@ -96,6 +103,22 @@ function collectFolders() {
   return folders;
 }
 
+function populateFolderSelect(select) {
+  const previous = select.value;
+  clear(select);
+  for (const folder of collectFolders()) {
+    const prefix = '\u3000'.repeat(folder.depth);
+    select.appendChild(h('option', { value: folder.guid, text: `${prefix}${folder.title}` }));
+  }
+  if (previous && [...select.options].some((o) => o.value === previous)) select.value = previous;
+}
+
+function renderImportFolders() {
+  const select = $('import-parent');
+  populateFolderSelect(select);
+  if ([...select.options].some((o) => o.value === 'root:other')) select.value = 'root:other';
+}
+
 function renderToolbar() {
   const toolbar = $('virtual-toolbar');
   if (!treeData.canEdit) {
@@ -103,15 +126,123 @@ function renderToolbar() {
     return;
   }
   toolbar.classList.remove('hidden');
-  const select = $('parent-select');
-  const previous = select.value;
-  clear(select);
-  for (const folder of collectFolders()) {
-    const prefix = '\u3000'.repeat(folder.depth);
-    const option = h('option', { value: folder.guid, text: `${prefix}${folder.title}` });
-    select.appendChild(option);
+  populateFolderSelect($('parent-select'));
+}
+
+function downloadFile(name, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function handleExportHtml() {
+  const html = buildBookmarksHtml(treeData.roots || []);
+  downloadFile('siu-bookmarks.html', html, 'text/html');
+  showToast('ブックマークを HTML エクスポートしました');
+}
+
+async function handleImportHtml(event) {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+  const message = $('message');
+  clear(message);
+  try {
+    const text = await file.text();
+    const items = parseBookmarksHtml(text);
+    if (!items.length) throw new Error('インポートできるブックマークが見つかりませんでした。');
+    const res = await send('bookmarks:import', {
+      parentGuid: $('import-parent').value,
+      items,
+    });
+    showToast(`${res.imported} 件のブックマークを取り込みました`);
+    if (res.sync && res.sync.ok === false) showToast(res.sync.error || '同期に失敗しました');
+    await load();
+  } catch (err) {
+    message.appendChild(h('div', { class: 'banner error', text: err.message }));
+  } finally {
+    input.value = '';
   }
-  if (previous && [...select.options].some((o) => o.value === previous)) select.value = previous;
+}
+
+function renderDeleted(deleted) {
+  const card = $('deleted-card');
+  const list = $('deleted-list');
+  clear(list);
+  if (!deleted || deleted.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  for (const item of deleted) {
+    const btn = h('button', { class: 'btn small', text: '復元' });
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        await send('bookmarks:restoreDeleted', { guid: item.guid });
+        showToast('ブックマークを復元しました');
+        await load();
+      } catch (err) {
+        showToast(err.message || '復元に失敗しました');
+        btn.disabled = false;
+      }
+    };
+    list.appendChild(
+      h('div', { class: 'list-item' },
+        h('span', { class: 'fav-letter', text: faviconLetter(item.url || '', item.title) }),
+        h('div', { class: 'bm-text' },
+          h('div', { class: 'bm-name', text: item.title || item.url || '(無題)' }),
+          h('div', { class: 'bm-host', text: `${item.url || 'フォルダ'} · ${formatDateTime(item.deletedAt)} に削除` }),
+        ),
+        btn,
+      ),
+    );
+  }
+}
+
+async function loadBackups() {
+  const list = $('backup-list');
+  clear(list);
+  list.appendChild(h('div', { class: 'empty', text: '読み込み中…' }));
+  try {
+    const { backups } = await send('data:bookmarkBackups');
+    clear(list);
+    if (!backups || backups.length === 0) {
+      list.appendChild(h('div', { class: 'empty', text: 'バックアップはまだありません（同期すると当日分が作成されます）。' }));
+      return;
+    }
+    for (const backup of backups) {
+      const btn = h('button', { class: 'btn small', text: 'この日付へ復元' });
+      btn.onclick = async () => {
+        if (!window.confirm(`${backup.date} のバックアップへブックマークを復元します。現在のブックマークはこの時点の内容に戻ります（他端末にも同期されます）。よろしいですか？`)) return;
+        btn.disabled = true;
+        try {
+          await send('bookmarks:restoreBackup', { path: backup.path });
+          showToast(`${backup.date} の状態へ復元しました`);
+          await load();
+        } catch (err) {
+          showToast(err.message || '復元に失敗しました');
+          btn.disabled = false;
+        }
+      };
+      list.appendChild(
+        h('div', { class: 'list-item' },
+          h('div', { class: 'bm-text' },
+            h('div', { class: 'bm-name', text: backup.date }),
+            h('div', { class: 'bm-host', text: `ブックマーク ${backup.bookmarks} 件 / フォルダ ${backup.folders} 件` }),
+          ),
+          btn,
+        ),
+      );
+    }
+  } catch (err) {
+    clear(list);
+    list.appendChild(h('div', { class: 'error-text', text: err.message }));
+  }
 }
 
 function countItems(node) {

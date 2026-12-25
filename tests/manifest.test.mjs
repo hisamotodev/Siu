@@ -14,8 +14,9 @@ test('manifest requests only the permissions required by the sync features', () 
   assert.equal(manifest.name, 'Siu');
   assert.deepEqual(
     [...manifest.permissions].sort(),
-    ['alarms', 'bookmarks', 'history', 'storage', 'tabs', 'unlimitedStorage'].sort(),
+    ['alarms', 'bookmarks', 'favicon', 'history', 'storage', 'tabs', 'unlimitedStorage'].sort(),
   );
+  assert.deepEqual(manifest.omnibox, { keyword: 'siu' });
   assert.deepEqual(manifest.host_permissions, [
     'https://api.github.com/*',
     'https://github.com/login/*',

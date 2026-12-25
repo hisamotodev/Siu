@@ -181,6 +181,20 @@ export function computeUnifiedHistory(shards, { limit = 0 } = {}) {
   return limit > 0 ? list.slice(0, limit) : list;
 }
 
+/** Remove one device's sources from a shard (used when purging a device). */
+export function removeDeviceFromShard(remote, deviceId, shardIndex = remote?.shard || 0) {
+  const base = normalizeShard(remote, shardIndex);
+  const entries = {};
+  for (const [url, entry] of Object.entries(base.entries)) {
+    const sources = { ...entry.sources };
+    delete sources[deviceId];
+    const rebuilt = buildEntry(url, sources);
+    if (rebuilt) entries[url] = rebuilt;
+  }
+  const shard = { version: HISTORY_VERSION, shard: shardIndex, entries: normalizeEntries(entries) };
+  return { shard, changed: stableStringify(shard) !== stableStringify(base) };
+}
+
 /** Filter a local history map (url -> source) down to one shard. */
 export function localSourcesForShard(localEntries, shardIndex) {
   const out = [];

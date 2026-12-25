@@ -19,6 +19,38 @@
       <div id="source-note"></div>
       <div id="message"></div>
 
+      <div id="manage-card" class="card stack">
+        <h2>インポート / エクスポート</h2>
+        <div class="field-row">
+          <label class="field">
+            インポート先フォルダ
+            <select id="import-parent"></select>
+          </label>
+          <div class="field-action">
+            <label class="btn import-label">
+              HTML をインポート
+              <input id="import-file" type="file" accept=".html,.htm,text/html" class="hidden" />
+            </label>
+          </div>
+          <div class="field-action">
+            <button id="btn-export-html" class="btn" type="button">HTML をエクスポート</button>
+          </div>
+        </div>
+        <div class="small muted">Netscape ブックマーク HTML 形式に対応しています。インポートしたブックマークはこの端末に追加され、同期されます。</div>
+      </div>
+
+      <div id="deleted-card" class="card hidden">
+        <h2>最近削除したブックマーク</h2>
+        <p class="section-desc">90 日以内に削除したブックマークを復元できます。</p>
+        <div id="deleted-list" class="list"></div>
+      </div>
+
+      <div id="backup-card" class="card">
+        <h2>日次バックアップ</h2>
+        <p class="section-desc">毎日 1 回、その時点のブックマークを暗号化して保存しています（最大 30 件）。任意の日付へ復元できます。</p>
+        <div id="backup-list" class="list"><div class="empty">読み込み中…</div></div>
+      </div>
+
       <div id="virtual-toolbar" class="card stack hidden">
         <h2>ブックマークを追加</h2>
         <div class="field-row">

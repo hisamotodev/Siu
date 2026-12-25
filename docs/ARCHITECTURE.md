@@ -217,3 +217,13 @@
 - ネイティブ履歴: `chrome.history && typeof chrome.history.search === 'function'`
 - ブックマークのソース種別（`native` / `virtual`）は `bookmarkSyncState.source` に保存。ソースが変わった場合はマッピングを初期化して再同期します。
 - ネイティブ拡張機能一覧: `chrome.management && typeof chrome.management.getAll === 'function'`（任意権限 `management` の許可後に利用可能）。
+
+## 追加機能（バックアップ・リカバリー・受信箱・自動ロック）
+
+- **vault.json の recovery スロット**: `{format:'siu-recovery-v1', kdf, iterations, salt, cipher, wrap:{iv,data}, createdAt}`。保存鍵をリカバリーコード由来鍵でラップする。
+- **`data/inbox/<deviceId>.enc`**: `{version:1, deviceId, updatedAt, items:[{id,url,title,sentBy,sentByName,sentAt}]}`。送信は対象端末のファイルを read-modify-write（SHA 競合リトライ）。表示時に除外ドメインと 30 日経過分をフィルタ。
+- **`data/backups/bookmarks/YYYY-MM-DD.enc`**: 日次ブックマークスナップショット（live ノードのみ、最大 30 件）。リストア時は復元後の状態を正とするため、現在のリモートにあってバックアップに無い live ノードへトゥームストーンを付与して更新する。
+- **`recentlyClosedTabs`（storage.local） / `tabInfoCache`（storage.session）**: `sessions` 権限なしで最近閉じたタブを記録し、タブスナップショットに `recentlyClosed` として含める。
+- **設定**: `autoLockMinutes`, `excludedDomains`, `scopes:{bookmarks,history,tabs,extensions}`。自動ロックは `siu-autolock` アラームで判定し、`lastActivityAt`（session）から無操作時間を計算。
+- **メッセージ追加**: `vault:create-recovery`, `vault:change-passphrase`, `data:bookmarkBackups`, `bookmarks:restoreBackup`, `bookmarks:restoreDeleted`, `bookmarks:import`, `history:import`, `data:inbox`, `inbox:send`, `inbox:remove`, `devices:remove`, `cloud:reset`。
+- **オムニボックス**: `siu` キーワードで `engine.searchLocalIndex`（同期ブックマーク + この端末の履歴）を検索。`sessions` 権限は不要、`favicon` 権限で履歴ページに favicon 表示。

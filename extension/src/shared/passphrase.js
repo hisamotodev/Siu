@@ -44,6 +44,8 @@ export const DEFAULT_SEPARATOR = '-';
 // 57 unambiguous characters (no 0/O, 1/l/I), ~5.83 bits per character.
 export const RANDOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 export const RANDOM_PASSWORD_LENGTH = 24; // ~140 bits of entropy
+export const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, 5 bits each
+export const RECOVERY_CODE_LENGTH = 24; // 120 bits, displayed as groups of 4
 
 let pool = null;
 let cursor = 0;
@@ -111,6 +113,27 @@ export function generateRandomPassword({
     out += alphabet[randomInt(alphabet.length, randomByte)];
   }
   return out;
+}
+
+/** Generate a recovery code like ABCD-EFGH-... (24 chars, ~120 bits). */
+export function generateRecoveryCode({ randomByte } = {}) {
+  let raw = '';
+  for (let i = 0; i < RECOVERY_CODE_LENGTH; i += 1) {
+    raw += RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length, randomByte)];
+  }
+  return raw.replace(/(.{4})/g, '$1-').replace(/-$/, '');
+}
+
+/** Normalise user-entered recovery codes (case-insensitive, ignores dashes/spaces). */
+export function normalizeRecoveryCode(code) {
+  return String(code || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+export function isValidRecoveryCode(code) {
+  const n = normalizeRecoveryCode(code);
+  return n.length === RECOVERY_CODE_LENGTH && [...n].every((ch) => RECOVERY_ALPHABET.includes(ch));
 }
 
 export function passphraseEntropyBits(style = 'words', { wordCount = DEFAULT_WORD_COUNT, length = RANDOM_PASSWORD_LENGTH } = {}) {

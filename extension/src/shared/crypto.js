@@ -19,6 +19,11 @@ import {
   utf8Decode,
   utf8Encode,
 } from './bytes.js';
+import {
+  generateRecoveryCode,
+  isValidRecoveryCode,
+  normalizeRecoveryCode,
+} from './passphrase.js';
 
 export const VAULT_FORMAT = 'siu-vault-v1';
 export const ENVELOPE_FORMAT = 'siu-enc-v1';
@@ -32,6 +37,8 @@ export const KEY_BYTES = 32;
 
 const AAD_PREFIX = 'siu:v1:';
 const VAULT_CHECK_AAD = 'siu:v1:__vault_check__';
+const RECOVERY_WRAP_AAD = 'siu:v1:__recovery_wrap__';
+export const RECOVERY_FORMAT = 'siu-recovery-v1';
 
 export class CryptoError extends Error {
   constructor(code, message) {
@@ -146,9 +153,90 @@ async function ensureKey(rawKeyOrKey) {
  * Create a brand-new vault: random salt, KDF params and an encrypted verifier.
  * Returns vault metadata (safe to store in plaintext in the repo) and raw key bytes.
  */
+async function wrapRecovery(keyBytes, recoveryCode, { iterations, now }) {
+  if (!isValidRecoveryCode(recoveryCode)) {
+    throw new CryptoError('BAD_RECOVERY_CODE', 'リカバリーコードの形式が不正です。');
+  }
+  const normalized = normalizeRecoveryCode(recoveryCode);
+  const recoveryIterations = Number.isInteger(iterations) && iterations >= 1000 ? iterations : DEFAULT_ITERATIONS;
+  const salt = randomBytes(SALT_BYTES);
+  const recKeyBytes = await deriveKeyBytes(normalized, salt, recoveryIterations);
+  const recKey = await importAesKey(recKeyBytes);
+  const { iv, cipher } = await encryptRaw(recKey, keyBytes, utf8Encode(RECOVERY_WRAP_AAD));
+  return {
+    format: RECOVERY_FORMAT,
+    kdf: KDF_NAME,
+    iterations: recoveryIterations,
+    salt: bytesToBase64(salt),
+    cipher: ENVELOPE_ALG,
+    wrap: { iv: bytesToBase64(iv), data: bytesToBase64(cipher) },
+    createdAt: now,
+  };
+}
+
+/** Attach (or replace) a recovery code wrapping the current vault key. */
+export async function addRecoveryToVaultMeta(meta, keyBytes, { iterations, now = Date.now() } = {}) {
+  const recoveryCode = generateRecoveryCode();
+  const recovery = await wrapRecovery(keyBytes, recoveryCode, {
+    iterations: iterations || meta?.iterations,
+    now,
+  });
+  return { meta: { ...meta, recovery }, recoveryCode };
+}
+
+/** Derive the vault key from a recovery code. */
+export async function unlockVaultWithRecovery(meta, recoveryCode) {
+  if (!meta?.recovery || !isValidRecoveryCode(recoveryCode)) {
+    throw new CryptoError('INVALID_RECOVERY_CODE', 'リカバリーコードが正しくありません。');
+  }
+  const rec = meta.recovery;
+  try {
+    const normalized = normalizeRecoveryCode(recoveryCode);
+    const salt = base64ToBytes(rec.salt);
+    const recKeyBytes = await deriveKeyBytes(normalized, salt, rec.iterations);
+    const recKey = await importAesKey(recKeyBytes);
+    const plain = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: base64ToBytes(rec.wrap.iv),
+        additionalData: utf8Encode(RECOVERY_WRAP_AAD),
+        tagLength: 128,
+      },
+      recKey,
+      base64ToBytes(rec.wrap.data),
+    );
+    const keyBytes = new Uint8Array(plain);
+    if (!(await verifyVaultKey(meta, keyBytes))) throw new Error('bad key');
+    return keyBytes;
+  } catch {
+    throw new CryptoError('INVALID_RECOVERY_CODE', 'リカバリーコードが正しくありません。');
+  }
+}
+
+/** Try the passphrase first, then fall back to the recovery code. */
+export async function unlockVaultAny(meta, secret) {
+  if (typeof secret !== 'string' || secret.length === 0) {
+    throw new CryptoError('EMPTY_PASSPHRASE', 'パスフレーズを入力してください。');
+  }
+  try {
+    const keyBytes = await unlockVault(meta, secret);
+    return { keyBytes, method: 'passphrase' };
+  } catch (err) {
+    if (meta?.recovery) {
+      try {
+        const keyBytes = await unlockVaultWithRecovery(meta, secret);
+        return { keyBytes, method: 'recovery' };
+      } catch {
+        // fall through to the passphrase error
+      }
+    }
+    throw err;
+  }
+}
+
 export async function createVault(
   passphrase,
-  { iterations = DEFAULT_ITERATIONS, createdBy = '', now = Date.now() } = {},
+  { iterations = DEFAULT_ITERATIONS, createdBy = '', now = Date.now(), withRecovery = false } = {},
 ) {
   assertPassphrasePolicy(passphrase);
   if (!Number.isInteger(iterations) || iterations < 1000) {
@@ -161,7 +249,7 @@ export async function createVault(
     JSON.stringify({ magic: 'siu-vault', version: 1, createdAt: now }),
   );
   const { iv, cipher } = await encryptRaw(key, checkPayload, utf8Encode(VAULT_CHECK_AAD));
-  const meta = {
+  let meta = {
     format: VAULT_FORMAT,
     kdf: KDF_NAME,
     iterations,
@@ -171,7 +259,13 @@ export async function createVault(
     createdAt: now,
     createdBy,
   };
-  return { meta, keyBytes };
+  let recoveryCode = null;
+  if (withRecovery) {
+    const res = await addRecoveryToVaultMeta(meta, keyBytes, { iterations, now });
+    meta = res.meta;
+    recoveryCode = res.recoveryCode;
+  }
+  return { meta, keyBytes, recoveryCode };
 }
 
 /** Verify a passphrase against vault metadata and return raw key bytes. */

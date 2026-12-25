@@ -182,6 +182,9 @@ function renderMain(status) {
   if (details.extensions?.supported) {
     metaBits.push(`拡張機能 ${details.extensions.extensionCount ?? 0} 件`);
   }
+  if (details.bookmarks?.backup?.created) {
+    metaBits.push(`日次バックアップ ${details.bookmarks.backup.date}`);
+  }
   if (metaBits.length) {
     syncCard.appendChild(h('div', { class: 'muted small', text: metaBits.join(' · ') }));
   }
@@ -200,6 +203,29 @@ function renderMain(status) {
     h('button', { class: 'btn', text: '設定', onclick: () => openExtensionPage('src/options/options.html') }),
   );
   app.appendChild(nav);
+
+  // --- Bookmark search ---
+  const searchCard = h('section', { class: 'card' });
+  const searchInput = h('input', {
+    type: 'search',
+    placeholder: 'ブックマークを検索（タイトル・URL）',
+  });
+  const searchResults = h('div', { class: 'list' });
+  searchCard.appendChild(h('div', { class: 'popup-section-title' }, h('span', { text: 'ブックマーク検索' })));
+  searchCard.appendChild(searchInput);
+  searchCard.appendChild(searchResults);
+  app.appendChild(searchCard);
+  loadBookmarkIndex().then((index) => {
+    searchInput.addEventListener('input', () => renderSearchResults(index, searchInput.value, searchResults));
+  });
+
+  // --- Send tab / inbox ---
+  const inboxCard = h('section', { class: 'card' });
+  inboxCard.appendChild(h('div', { class: 'popup-section-title' }, h('span', { text: '端末へ送る / 受信箱' })));
+  const inboxBody = h('div');
+  inboxCard.appendChild(inboxBody);
+  app.appendChild(inboxCard);
+  loadInbox(inboxBody);
 
   // --- Remote tabs ---
   const tabsCard = h('section', { class: 'card' });
@@ -276,7 +302,145 @@ async function loadRemoteTabs(container) {
           ),
         );
       }
+      if (device.recentlyClosed?.length) {
+        const details = h('details', { class: 'closed-list' }, h('summary', {
+          text: `最近閉じたタブ（${device.recentlyClosed.length}）`,
+        }));
+        for (const item of device.recentlyClosed) {
+          details.appendChild(
+            h('div', { class: 'tab-row' },
+              h('span', { class: 'fav-letter', text: faviconLetter(item.url, item.title) }),
+              h('button', { class: 'title', title: item.url, onclick: () => openTab(item.url) },
+                h('span', { class: 'name', text: item.title || item.url }),
+                h('span', { class: 'host', text: hostnameOf(item.url) }),
+              ),
+            ),
+          );
+        }
+        box.appendChild(details);
+      }
       container.appendChild(box);
+    }
+  } catch (err) {
+    clear(container);
+    container.appendChild(h('div', { class: 'error-text', text: err.message }));
+  }
+}
+
+async function loadBookmarkIndex() {
+  try {
+    const data = await send('data:bookmarks');
+    const out = [];
+    const walk = (nodes) => {
+      for (const node of nodes || []) {
+        if (node.url) out.push({ title: node.title || node.url, url: node.url });
+        if (node.children) walk(node.children);
+      }
+    };
+    walk(data.roots);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function renderSearchResults(index, query, container) {
+  clear(container);
+  const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return;
+  const results = [];
+  for (const item of index) {
+    const hay = `${item.title} ${item.url}`.toLowerCase();
+    if (terms.every((t) => hay.includes(t))) {
+      results.push(item);
+      if (results.length >= 10) break;
+    }
+  }
+  if (results.length === 0) {
+    container.appendChild(h('div', { class: 'empty', text: '一致するブックマークはありません。' }));
+    return;
+  }
+  for (const item of results) {
+    container.appendChild(
+      h('button', { class: 'history-row', title: item.url, onclick: () => openTab(item.url) },
+        h('span', { class: 'fav-letter', text: faviconLetter(item.url, item.title) }),
+        h('span', { class: 'info' },
+          h('span', { class: 'name', text: item.title }),
+          h('span', { class: 'meta', text: hostnameOf(item.url) }),
+        ),
+      ),
+    );
+  }
+}
+
+async function loadInbox(container) {
+  clear(container);
+  container.appendChild(h('div', { class: 'empty', text: '読み込み中…' }));
+  try {
+    const data = await send('data:inbox');
+    clear(container);
+    if (!data.devices || data.devices.length === 0) {
+      container.appendChild(h('div', { class: 'empty', text: '送信先にできる他の端末がまだありません。' }));
+    } else {
+      const select = h('select', {});
+      for (const device of data.devices) {
+        select.appendChild(h('option', { value: device.id, text: device.name }));
+      }
+      const sendBtn = h('button', { class: 'btn small primary', text: '現在のタブを送信' });
+      sendBtn.onclick = async () => {
+        sendBtn.disabled = true;
+        try {
+          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+          if (!tab || !/^https?:\/\//i.test(tab.url || '')) {
+            showToast('このタブは送信できません');
+            sendBtn.disabled = false;
+            return;
+          }
+          await send('inbox:send', {
+            targetDeviceId: select.value,
+            url: tab.url,
+            title: tab.title || tab.url,
+          });
+          showToast('送信しました');
+          await loadInbox(container);
+        } catch (err) {
+          showToast(err.message || '送信に失敗しました');
+          sendBtn.disabled = false;
+        }
+      };
+      container.appendChild(h('div', { class: 'row wrap inbox-row' }, select, sendBtn));
+    }
+    if (data.items.length === 0) {
+      container.appendChild(h('div', { class: 'empty', text: '受信箱に届いたタブはありません。' }));
+    } else {
+      container.appendChild(h('div', { class: 'popup-section-title', text: `受信箱（${data.items.length}）` }));
+      for (const item of data.items) {
+        container.appendChild(
+          h('div', { class: 'tab-row' },
+            h('span', { class: 'fav-letter', text: faviconLetter(item.url, item.title) }),
+            h('button', { class: 'title', title: item.url, onclick: () => openTab(item.url) },
+              h('span', { class: 'name', text: item.title || item.url }),
+              h('span', {
+                class: 'host',
+                text: `${item.sentByName || '他端末'} · ${formatRelative(item.sentAt)} · ${hostnameOf(item.url)}`,
+              }),
+            ),
+            h('button', {
+              class: 'btn small ghost icon',
+              title: '削除',
+              text: '✕',
+              onclick: async () => {
+                try {
+                  await send('inbox:remove', { itemId: item.id });
+                  await loadInbox(container);
+                } catch (err) {
+                  showToast(err.message);
+                }
+              },
+            }),
+          ),
+        );
+      }
     }
   } catch (err) {
     clear(container);
