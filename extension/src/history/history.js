@@ -10,6 +10,8 @@ import {
   openTab,
   send,
   showToast,
+  watchStorageChanges,
+  watchVisibility,
 } from '../shared/ui.js';
 
 initPageNav('history');
@@ -50,14 +52,32 @@ $('import-file').onchange = handleImport;
 const initialQuery = new URLSearchParams(location.search).get('q');
 if (initialQuery) $('search').value = initialQuery;
 
+let liveTimer = null;
+function scheduleLiveReload() {
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    load({ live: true });
+  }, 500);
+}
+
+watchStorageChanges(
+  ['syncStatus', 'settings', 'vaultKey', 'auth', 'repoConfig'],
+  scheduleLiveReload,
+  { delay: 200 },
+);
+watchVisibility(scheduleLiveReload);
+
 load();
 
-async function load() {
+async function load({ live = false } = {}) {
   const message = $('message');
-  clear(message);
-  clear($('entries'));
-  $('summary').textContent = '読み込み中…';
-  $('btn-more').classList.add('hidden');
+  if (!live) {
+    clear(message);
+    clear($('entries'));
+    $('summary').textContent = '読み込み中…';
+    $('btn-more').classList.add('hidden');
+  }
   try {
     const data = await send('data:unifiedHistory', { limit: 0 });
     allEntries = data.entries || [];

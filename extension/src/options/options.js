@@ -16,28 +16,44 @@ import {
   send,
   showToast,
   statePill,
+  watchStorageChanges,
+  watchVisibility,
 } from '../shared/ui.js';
 
 const $ = (id) => document.getElementById(id);
 
 let status = null;
+let lastStatusSignature = '';
+let settingsDirty = false;
 initPageNav('options');
 const flow = { timer: null, info: null, interval: 5 };
+
+watchStorageChanges(
+  ['syncStatus', 'auth', 'repoConfig', 'vaultMeta', 'vaultKey', 'vaultKeySaved', 'settings', 'devicesCache'],
+  () => load({ live: true }),
+  { delay: 400 },
+);
+watchVisibility(() => load({ live: true }));
 
 bindEvents();
 load();
 
-async function load() {
+async function load({ live = false } = {}) {
   try {
-    status = await send('status:get');
-    render();
+    const next = await send('status:get');
+    const signature = JSON.stringify(next);
+    if (live && signature === lastStatusSignature) return;
+    lastStatusSignature = signature;
+    status = next;
+    render(live);
   } catch (err) {
+    if (live) return;
     $('top-status').replaceChildren(h('span', { class: 'pill error', text: '状態取得失敗' }));
     showStatusError(err.message || String(err));
   }
 }
 
-function render() {
+function render(live = false) {
   const s = status;
   if (!s) return;
   $('top-status').replaceChildren(
@@ -45,7 +61,7 @@ function render() {
   );
   renderOnboarding(s);
   renderCapabilities(s);
-  populateInputs(s);
+  populateInputs(s, live);
   renderAuth(s);
   renderRepo(s);
   renderVault(s);
@@ -54,7 +70,8 @@ function render() {
   renderDeviceManagement(s);
 }
 
-function populateInputs(s) {
+function populateInputs(s, live = false) {
+  if (live && settingsDirty) return;
   const set = (id, value) => {
     const el = $(id);
     if (el && document.activeElement !== el) el.value = value;
@@ -210,7 +227,6 @@ function renderVault(s) {
   createPanel.classList.add('hidden');
   unlockPanel.classList.add('hidden');
   unlockedPanel.classList.add('hidden');
-  hideError('vault-error');
 
   $('btn-lock').onclick = handleLock;
   $('remember-toggle').onchange = handleRememberToggle;
@@ -492,6 +508,8 @@ async function handleRepoAction(mode) {
   try {
     const res = await send('repo:connect', { repoName, mode });
     await send('options:save', { repoName: res.repo.name });
+    settingsDirty = false;
+    lastStatusSignature = '';
     showToast(
       res.repo.created
         ? `プライベートリポジトリ ${res.repo.owner}/${res.repo.name} を作成しました`
@@ -633,6 +651,8 @@ async function handleSaveSettings() {
         extensions: $('scope-extensions').checked,
       },
     });
+    settingsDirty = false;
+    lastStatusSignature = '';
     $('settings-msg').textContent = '保存しました';
     showToast('設定を保存しました');
     await load();
@@ -825,6 +845,27 @@ function handleGeneratePassphrase() {
 }
 
 function bindEvents() {
+  for (const id of [
+    'repo-name',
+    'device-name',
+    'interval',
+    'auto-sync',
+    'auto-lock',
+    'scope-bookmarks',
+    'scope-history',
+    'scope-tabs',
+    'scope-extensions',
+    'excluded-domains',
+  ]) {
+    const el = $(id);
+    if (!el) continue;
+    el.addEventListener('input', () => {
+      settingsDirty = true;
+    });
+    el.addEventListener('change', () => {
+      settingsDirty = true;
+    });
+  }
   $('vault-create-form').addEventListener('submit', (event) => {
     event.preventDefault();
     handleVaultCreate();

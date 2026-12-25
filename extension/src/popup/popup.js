@@ -10,10 +10,49 @@ import {
   send,
   showToast,
   statePill,
+  watchStorageChanges,
+  watchVisibility,
 } from '../shared/ui.js';
 
 const app = document.getElementById('app');
 const headerStatus = document.getElementById('header-status');
+const LIVE_KEYS = [
+  'syncStatus',
+  'auth',
+  'repoConfig',
+  'vaultMeta',
+  'vaultKey',
+  'vaultKeySaved',
+  'settings',
+  'devicesCache',
+];
+let pendingLive = false;
+let liveTimer = null;
+
+function requestLiveRefresh() {
+  const active = document.activeElement;
+  const typing =
+    active &&
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) &&
+    app.contains(active);
+  if (typing) {
+    pendingLive = true;
+    return;
+  }
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    pendingLive = false;
+    init();
+  }, 250);
+}
+
+watchStorageChanges(LIVE_KEYS, requestLiveRefresh, { delay: 300 });
+watchVisibility(() => {
+  if (!pendingLive) init();
+});
+document.addEventListener('focusout', () => {
+  if (pendingLive) setTimeout(requestLiveRefresh, 400);
+});
 
 init();
 

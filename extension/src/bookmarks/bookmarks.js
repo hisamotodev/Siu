@@ -11,6 +11,8 @@ import {
   openTab,
   send,
   showToast,
+  watchStorageChanges,
+  watchVisibility,
 } from '../shared/ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,11 +28,33 @@ $('btn-add-folder').onclick = handleAddFolder;
 $('btn-export-html').onclick = handleExportHtml;
 $('import-file').onchange = handleImportHtml;
 
+let liveTimer = null;
+function scheduleLiveReload() {
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    load({ live: true });
+  }, 400);
+}
+watchStorageChanges(
+  ['bookmarkSyncState', 'virtualBookmarks', 'syncStatus', 'vaultKey', 'settings', 'auth', 'repoConfig'],
+  scheduleLiveReload,
+  { delay: 250 },
+);
+watchVisibility(scheduleLiveReload);
+if (chrome.bookmarks) {
+  for (const eventName of ['onCreated', 'onRemoved', 'onChanged', 'onMoved', 'onChildrenReordered', 'onImportEnded']) {
+    if (chrome.bookmarks[eventName]?.addListener) {
+      chrome.bookmarks[eventName].addListener(scheduleLiveReload);
+    }
+  }
+}
+
 load();
 
-async function load() {
+async function load({ live = false } = {}) {
   const message = $('message');
-  clear(message);
+  if (!live) clear(message);
   try {
     treeData = await send('data:bookmarks');
     renderNote();
@@ -118,8 +142,11 @@ function populateFolderSelect(select) {
 
 function renderImportFolders() {
   const select = $('import-parent');
+  const hadValue = select.value;
   populateFolderSelect(select);
-  if ([...select.options].some((o) => o.value === 'root:other')) select.value = 'root:other';
+  if (!hadValue && [...select.options].some((o) => o.value === 'root:other')) {
+    select.value = 'root:other';
+  }
 }
 
 function renderToolbar() {

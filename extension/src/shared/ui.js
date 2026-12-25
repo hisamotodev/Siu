@@ -167,3 +167,40 @@ if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decorateBrand);
   else decorateBrand();
 }
+
+/** Subscribe to chrome.storage changes (local + session) with debounce. */
+export function watchStorageChanges(watchKeys, callback, { delay = 250 } = {}) {
+  let timer = null;
+  const keys = Array.isArray(watchKeys) && watchKeys.length > 0 ? new Set(watchKeys) : null;
+  const listener = (changes, areaName) => {
+    if (areaName !== 'local' && areaName !== 'session') return;
+    if (keys && !Object.keys(changes).some((k) => keys.has(k))) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      callback(changes, areaName);
+    }, delay);
+  };
+  chrome.storage.onChanged.addListener(listener);
+  return () => {
+    clearTimeout(timer);
+    chrome.storage.onChanged.removeListener(listener);
+  };
+}
+
+/** Debounced refresh when the page/tab becomes visible again. */
+export function watchVisibility(callback, { delay = 200 } = {}) {
+  let timer = null;
+  const onVisibility = () => {
+    if (document.visibilityState !== 'visible') return;
+    clearTimeout(timer);
+    timer = setTimeout(() => callback(), delay);
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('focus', onVisibility);
+  return () => {
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('focus', onVisibility);
+  };
+}

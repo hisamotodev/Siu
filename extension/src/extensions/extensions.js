@@ -8,6 +8,8 @@ import {
   openTab,
   send,
   showToast,
+  watchStorageChanges,
+  watchVisibility,
 } from '../shared/ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -19,9 +21,37 @@ $('btn-options').onclick = () => openExtensionPage('src/options/options.html');
 $('btn-refresh').onclick = () => load();
 $('btn-sync').onclick = handleSync;
 
+let liveTimer = null;
+let managementEventsAttached = false;
+function scheduleLiveReload() {
+  if (liveTimer) return;
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    load();
+  }, 400);
+}
+function attachManagementEvents() {
+  if (managementEventsAttached) return;
+  const api = chrome.management;
+  if (!api) return;
+  managementEventsAttached = true;
+  for (const eventName of ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled', 'onUpdated']) {
+    if (api[eventName]?.addListener) api[eventName].addListener(scheduleLiveReload);
+  }
+}
+watchStorageChanges(
+  ['syncStatus', 'extensionsState', 'devicesCache', 'vaultKey', 'auth', 'repoConfig', 'settings'],
+  scheduleLiveReload,
+  { delay: 250 },
+);
+watchVisibility(scheduleLiveReload);
+if (chrome.permissions?.onAdded?.addListener) chrome.permissions.onAdded.addListener(scheduleLiveReload);
+if (chrome.permissions?.onRemoved?.addListener) chrome.permissions.onRemoved.addListener(scheduleLiveReload);
+
 load();
 
 async function load() {
+  attachManagementEvents();
   try {
     state = await send('data:extensions');
     render();

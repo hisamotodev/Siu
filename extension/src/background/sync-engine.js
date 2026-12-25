@@ -567,8 +567,11 @@ export async function getRemoteExtensions() {
 
 export async function getBookmarkTreeForUi() {
   const { source, bmStore, mapping } = await loadBookmarkContext();
+  const beforeMapping = stableStringify(mapping);
   const extracted = await extractLocalBookmarks(bmStore, mapping);
-  await store.setBookmarkSyncState({ source, snapshot: (await store.getBookmarkSyncState()).snapshot, mapping });
+  if (stableStringify(mapping) !== beforeMapping) {
+    await store.setBookmarkSyncState({ source, snapshot: (await store.getBookmarkSyncState()).snapshot, mapping });
+  }
   const tree = await bmStore.getTree();
   const rootChildren = tree?.children || [];
   const roots = [];
@@ -1130,12 +1133,15 @@ export async function searchLocalIndex(query) {
   const results = [];
   const seen = new Set();
   const { source, bmStore, mapping } = await loadBookmarkContext();
+  const beforeMapping = stableStringify(mapping);
   const extracted = await extractLocalBookmarks(bmStore, mapping);
-  await store.setBookmarkSyncState({
-    source,
-    snapshot: (await store.getBookmarkSyncState()).snapshot,
-    mapping,
-  });
+  if (stableStringify(mapping) !== beforeMapping) {
+    await store.setBookmarkSyncState({
+      source,
+      snapshot: (await store.getBookmarkSyncState()).snapshot,
+      mapping,
+    });
+  }
   for (const node of extracted.nodes) {
     if (!node.url || seen.has(node.url)) continue;
     const hay = `${node.title || ''} ${node.url}`.toLowerCase();
