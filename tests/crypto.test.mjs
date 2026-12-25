@@ -16,7 +16,7 @@ const PASS = 'correct horse battery staple';
 
 test('vault create + unlock roundtrip', async () => {
   const { meta, keyBytes } = await createVault(PASS, { iterations: ITER, createdBy: 'dev-a' });
-  assert.equal(meta.format, 'htsync-vault-v1');
+  assert.equal(meta.format, 'siu-vault-v1');
   assert.equal(meta.kdf, 'PBKDF2-SHA256');
   assert.equal(meta.iterations, ITER);
   assert.equal(keyBytes.length, 32);
@@ -47,7 +47,7 @@ test('encryptJson / decryptJson roundtrip with path-bound AAD', async () => {
   const payload = { hello: 'ワールド', n: 42, nested: { list: [1, 2, 3] } };
 
   const env = await encryptJson(key, payload, 'data/bookmarks.enc');
-  assert.equal(env.format, 'htsync-enc-v1');
+  assert.equal(env.format, 'siu-enc-v1');
   assert.equal(env.alg, 'AES-256-GCM');
   assert.equal(JSON.stringify(env).includes('ワールド'), false);
 

@@ -10,7 +10,7 @@ export const VAULT_FILE = 'vault.json';
 export function parseVaultMeta(text) {
   try {
     const meta = JSON.parse(text);
-    if (!meta || typeof meta !== 'object' || meta.format !== 'htsync-vault-v1') {
+    if (!meta || typeof meta !== 'object' || meta.format !== 'siu-vault-v1') {
       throw new Error('bad format');
     }
     return meta;

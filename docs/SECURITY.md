@@ -19,14 +19,14 @@
 | 鍵長 | 256 bit |
 | 暗号 | AES-256-GCM（128 bit 認証タグ） |
 | IV | 12 バイトの暗号乱数（書き込みごとに新規） |
-| AAD | `htsync:v1:<リポジトリ内パス>`（UTF-8） |
-| 検証トークン AAD | `htsync:v1:__vault_check__` |
+| AAD | `siu:v1:<リポジトリ内パス>`（UTF-8） |
+| 検証トークン AAD | `siu:v1:__vault_check__` |
 
 ### ファイル暗号文の形式
 
 ```json
 {
-  "format": "htsync-enc-v1",
+  "format": "siu-enc-v1",
   "alg": "AES-256-GCM",
   "iv": "<base64 12 bytes>",
   "data": "<base64 ciphertext||tag>"
@@ -42,7 +42,7 @@
 
 ```json
 {
-  "format": "htsync-vault-v1",
+  "format": "siu-vault-v1",
   "kdf": "PBKDF2-SHA256",
   "iterations": 600000,
   "salt": "<base64 16 bytes>",
@@ -53,7 +53,7 @@
 }
 ```
 
-- `check` は `{"magic":"htsync-vault","version":1,"createdAt":...}` を同じ鍵・検証用 AAD で暗号化したもの。
+- `check` は `{"magic":"siu-vault","version":1,"createdAt":...}` を同じ鍵・検証用 AAD で暗号化したもの。
 - 別端末は `vault.json` から同じソルト・反復回数で鍵を導出し、`check` の復号に成功した場合のみロック解除されます（誤パスフレーズは `INVALID_PASSPHRASE`）。
 - `vault.json` に秘密情報は含まれません。パスフレーズ・導出鍵は保存されません。
 

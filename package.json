@@ -1,8 +1,8 @@
 {
-  "name": "helium-titanium-sync",
+  "name": "siu",
   "version": "1.0.0",
   "private": true,
-  "description": "E2E-encrypted bookmark, history and tab sync extension for Helium and Titanium browsers, backed by each user's private GitHub repository.",
+  "description": "Siu — E2E-encrypted bookmark, history and tab sync extension for Helium and Titanium browsers, backed by each user's private GitHub repository.",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",

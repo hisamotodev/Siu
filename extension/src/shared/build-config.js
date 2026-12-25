@@ -15,7 +15,7 @@
 // Alternatively `HT_SYNC_CLIENT_ID=<id> npm run package` injects the Client ID
 // into the packaged ZIP without modifying the source tree.
 
-export const DEFAULT_CLIENT_ID = '';
+export const DEFAULT_CLIENT_ID = 'Ov23li7u5uYEEvyePO9i';
 
 export function resolveClientId() {
   return String(DEFAULT_CLIENT_ID || '').trim();

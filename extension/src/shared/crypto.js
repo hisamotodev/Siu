@@ -20,8 +20,8 @@ import {
   utf8Encode,
 } from './bytes.js';
 
-export const VAULT_FORMAT = 'htsync-vault-v1';
-export const ENVELOPE_FORMAT = 'htsync-enc-v1';
+export const VAULT_FORMAT = 'siu-vault-v1';
+export const ENVELOPE_FORMAT = 'siu-enc-v1';
 export const ENVELOPE_ALG = 'AES-256-GCM';
 export const KDF_NAME = 'PBKDF2-SHA256';
 export const DEFAULT_ITERATIONS = 600000;
@@ -30,8 +30,8 @@ export const SALT_BYTES = 16;
 export const IV_BYTES = 12;
 export const KEY_BYTES = 32;
 
-const AAD_PREFIX = 'htsync:v1:';
-const VAULT_CHECK_AAD = 'htsync:v1:__vault_check__';
+const AAD_PREFIX = 'siu:v1:';
+const VAULT_CHECK_AAD = 'siu:v1:__vault_check__';
 
 export class CryptoError extends Error {
   constructor(code, message) {
@@ -158,7 +158,7 @@ export async function createVault(
   const keyBytes = await deriveKeyBytes(passphrase, salt, iterations);
   const key = await importAesKey(keyBytes);
   const checkPayload = utf8Encode(
-    JSON.stringify({ magic: 'htsync-vault', version: 1, createdAt: now }),
+    JSON.stringify({ magic: 'siu-vault', version: 1, createdAt: now }),
   );
   const { iv, cipher } = await encryptRaw(key, checkPayload, utf8Encode(VAULT_CHECK_AAD));
   const meta = {
@@ -197,7 +197,7 @@ export async function unlockVault(meta, passphrase) {
       base64ToBytes(meta.check.data),
     );
     const parsed = JSON.parse(utf8Decode(new Uint8Array(plain)));
-    if (parsed?.magic !== 'htsync-vault') throw new Error('bad magic');
+    if (parsed?.magic !== 'siu-vault') throw new Error('bad magic');
     return keyBytes;
   } catch {
     throw new CryptoError('INVALID_PASSPHRASE', 'パスフレーズが正しくありません。');
@@ -220,7 +220,7 @@ export async function verifyVaultKey(meta, rawKeyBytes) {
       base64ToBytes(meta.check.data),
     );
     const parsed = JSON.parse(utf8Decode(new Uint8Array(plain)));
-    return parsed?.magic === 'htsync-vault';
+    return parsed?.magic === 'siu-vault';
   } catch {
     return false;
   }

@@ -8,7 +8,7 @@ import * as store from './store.js';
 import * as engine from './sync-engine.js';
 import { createVaultInRepo, fetchVaultMeta, joinVault } from './vault.js';
 
-const ALARM_NAME = 'htsync-periodic';
+const ALARM_NAME = 'siu-periodic';
 const REPO_NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 
 class HandlerError extends Error {

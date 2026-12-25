@@ -1,18 +1,19 @@
 // Minimal GitHub API client + OAuth 2.0 Device Flow helpers.
 //
 // SSO: the extension uses GitHub's OAuth Device Flow, so the user signs in with
-// their GitHub account in the browser. No client secret is ever required or
-// shipped; the public OAuth App client id is entered by the user in options
-// (or injected at build time). Tokens are stored locally in the extension.
+// their GitHub account in the browser by clicking a single button. No client
+// secret is ever required or shipped; the public OAuth App client id is baked
+// into the build (extension/src/shared/build-config.js). Tokens are stored
+// locally in the extension.
 
 import { base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from '../shared/bytes.js';
 
 export const API_BASE = 'https://api.github.com';
 export const GITHUB_BASE = 'https://github.com';
 export const OAUTH_SCOPE = 'repo';
-export const DEFAULT_REPO_NAME = 'ht-sync-vault';
+export const DEFAULT_REPO_NAME = 'siu-vault';
 export const REPO_DESCRIPTION =
-  'Encrypted sync vault for the Helium × Titanium Sync browser extension. Do not edit manually.';
+  'Encrypted sync vault for the Siu browser extension. Do not edit manually.';
 
 export class GitHubError extends Error {
   constructor(message, { status = 0, code = 'UNKNOWN', retryAfter = 0 } = {}) {
@@ -171,7 +172,7 @@ export class GitHubClient {
           Accept: 'application/vnd.github+json',
           Authorization: `Bearer ${this.token}`,
           'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'helium-titanium-sync',
+          'User-Agent': 'siu',
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
           ...headers,
         },

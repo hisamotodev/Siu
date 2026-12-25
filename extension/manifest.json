@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Helium × Titanium Sync",
-  "short_name": "HT Sync",
+  "name": "Siu",
+  "short_name": "Siu",
   "version": "1.0.0",
   "description": "Helium / Titanium ブラウザのブックマーク・履歴・タブを、自分の GitHub プライベートリポジトリへ E2E 暗号化して同期します。",
   "minimum_chrome_version": "120",
@@ -22,7 +22,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Helium × Titanium Sync",
+    "default_title": "Siu",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

@@ -172,7 +172,7 @@
 - `chrome.bookmarks` の変更イベント（作成/削除/変更/移動/並べ替え/インポート終了）→ 4 秒デバウンスで bookmarks 同期
 - `chrome.history.onVisited` / `onVisitRemoved` → ローカルソース更新 + 8 秒デバウンスで history 同期
 - `chrome.tabs` の各イベント → 4 秒デバウンスで tabs 同期。履歴 API が無い環境では `onUpdated` で履歴追跡も行い、10 秒デバウンスで history 同期
-- `chrome.alarms`（`htsync-periodic`、既定 5 分間隔）→ 全スコープ同期
+- `chrome.alarms`（`siu-periodic`、既定 5 分間隔）→ 全スコープ同期
 - `chrome.runtime.onStartup` → 全スコープ同期
 
 自動同期は「設定で有効」「サインイン済み」「リポジトリ接続済み」「保管庫アンロック済み」の場合のみ実行されます。

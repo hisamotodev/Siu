@@ -1,4 +1,4 @@
-# Helium × Titanium Sync
+# Siu
 
 **Helium ブラウザ**と **Titanium ブラウザ**（Android）の **ブックマークバー・履歴・タブ** を、E2E 暗号化して同期する Chromium 拡張機能（Manifest V3）です。
 
@@ -48,11 +48,11 @@
 ### 1. 拡張機能を取得
 
 ```bash
-git clone https://github.com/hisamotodev/helium-titanium-sync.git
-cd helium-titanium-sync
+git clone https://github.com/hisamotodev/Siu.git
+cd Siu
 ```
 
-（または Releases / `npm run package` で生成される `dist/helium-titanium-sync-1.0.0.zip` を使用）
+（または Releases / `npm run package` で生成される `dist/siu-1.0.0.zip` を使用）
 
 ### 2. Helium に読み込む
 
@@ -85,7 +85,7 @@ cd helium-titanium-sync
 
 #### ② 同期リポジトリ（プライベート）
 
-- リポジトリ名（既定: `ht-sync-vault`）を確認して **「リポジトリを作成 / 接続」**
+- リポジトリ名（既定: `siu-vault`）を確認して **「リポジトリを作成 / 接続」**
 - 存在しなければ **プライベートリポジトリとして自動作成** されます
 - 既存の公開リポジトリを指定した場合はエラーになり、使用できません
 
@@ -156,7 +156,7 @@ cd helium-titanium-sync
 ```
 パスフレーズ ──(PBKDF2-SHA256, 600,000 回, 16 バイトランダムソルト)──▶ 256-bit 鍵
                                        ▲ salt / iterations は vault.json に平文保存（秘密ではない）
-平文 JSON ──(AES-256-GCM, 12 バイトランダム IV, AAD = "htsync:v1:<repo path>")──▶ *.enc
+平文 JSON ──(AES-256-GCM, 12 バイトランダム IV, AAD = "siu:v1:<repo path>")──▶ *.enc
 ```
 
 - 暗号化は **service worker 内の WebCrypto** で実行され、平文が GitHub に送信されることはありません。
@@ -206,7 +206,7 @@ data/tabs/<deviceId>.enc        # AES-256-GCM: 端末ごとの開いているタ
 ```bash
 npm test          # ユニット + 統合テスト（57 テスト）
 npm run icons     # extension/icons/*.png を再生成
-npm run package   # dist/helium-titanium-sync-1.0.0.zip を生成
+npm run package   # dist/siu-1.0.0.zip を生成
 node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Client ID を設定
 ```
 

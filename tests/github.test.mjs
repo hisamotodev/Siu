@@ -109,15 +109,15 @@ test('createPrivateRepo requests a private repo with auto_init', async () => {
         private: body.private,
         default_branch: 'main',
         owner: { login: 'hisamotodev' },
-        html_url: 'https://github.com/hisamotodev/ht-sync-vault',
+        html_url: 'https://github.com/hisamotodev/siu-vault',
       });
     },
   });
-  const repo = await client.createPrivateRepo('ht-sync-vault');
+  const repo = await client.createPrivateRepo('siu-vault');
   assert.equal(captured.url, 'https://api.github.com/user/repos');
   assert.equal(captured.init.method, 'POST');
   const body = JSON.parse(captured.init.body);
-  assert.equal(body.name, 'ht-sync-vault');
+  assert.equal(body.name, 'siu-vault');
   assert.equal(body.private, true);
   assert.equal(body.auto_init, true);
   assert.equal(repo.private, true);

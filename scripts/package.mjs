@@ -1,4 +1,4 @@
-// Packages extension/ into dist/helium-titanium-sync-<version>.zip using a
+// Packages extension/ into dist/siu-<version>.zip using a
 // tiny built-in ZIP writer (stored entries, no compression).
 // Usage: node scripts/package.mjs
 
@@ -11,7 +11,7 @@ const extensionDir = path.join(root, 'extension');
 const manifest = JSON.parse(fs.readFileSync(path.join(extensionDir, 'manifest.json'), 'utf8'));
 const distDir = path.join(root, 'dist');
 fs.mkdirSync(distDir, { recursive: true });
-const outFile = path.join(distDir, `helium-titanium-sync-${manifest.version}.zip`);
+const outFile = path.join(distDir, `siu-${manifest.version}.zip`);
 
 function crc32(buffer) {
   let crc = 0xffffffff;

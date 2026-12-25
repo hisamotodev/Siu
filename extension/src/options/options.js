@@ -48,7 +48,7 @@ function populateInputs(s) {
     const el = $(id);
     if (el && document.activeElement !== el) el.value = value;
   };
-  set('repo-name', s.settings.repoName || 'ht-sync-vault');
+  set('repo-name', s.settings.repoName || 'siu-vault');
   set('device-name', s.settings.deviceName || '');
   set('interval', s.settings.syncIntervalMinutes || 5);
   $('auto-sync').checked = Boolean(s.settings.autoSync);

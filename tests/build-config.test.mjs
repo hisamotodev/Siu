@@ -11,8 +11,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 test('build-config exposes exactly one public Client ID constant and no secrets', () => {
   assert.equal(typeof DEFAULT_CLIENT_ID, 'string');
   assert.equal(resolveClientId(), DEFAULT_CLIENT_ID.trim());
+  if (DEFAULT_CLIENT_ID) assert.match(DEFAULT_CLIENT_ID, /^[A-Za-z0-9._-]{6,100}$/);
   const source = fs.readFileSync(path.join(root, 'extension/src/shared/build-config.js'), 'utf8');
   assert.equal(/client_secret|gho_|github_pat_/i.test(source), false);
+  assert.equal(/Hozuki|houkaidev/i.test(source), false);
 });
 
 test('settings are free of clientId input: options page has no Client ID field', () => {
