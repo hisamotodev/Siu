@@ -291,3 +291,16 @@ test('getFile falls back to raw when the Contents API rejects a too-large blob',
   assert.equal(file.content, rawText);
   assert.equal(file.sha, 'sha-from-dir');
 });
+
+test('GitHubClient refuses absolute URLs outside the API base', async () => {
+  const client = new GitHubClient({
+    token: 't',
+    fetchImpl: async () => {
+      throw new Error('must not fetch');
+    },
+  });
+  await assert.rejects(
+    () => client.requestJson('GET', 'https://evil.example/steal'),
+    (err) => err.code === 'BAD_URL',
+  );
+});

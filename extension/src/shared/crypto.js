@@ -30,6 +30,8 @@ export const ENVELOPE_FORMAT = 'siu-enc-v1';
 export const ENVELOPE_ALG = 'AES-256-GCM';
 export const KDF_NAME = 'PBKDF2-SHA256';
 export const DEFAULT_ITERATIONS = 600000;
+export const MIN_ITERATIONS = 1000;
+export const MAX_ITERATIONS = 2000000;
 export const MIN_PASSPHRASE_LENGTH = 10;
 export const SALT_BYTES = 16;
 export const IV_BYTES = 12;
@@ -57,10 +59,27 @@ function normalizePath(path) {
 }
 
 /** Derive 32 raw key bytes from a passphrase using PBKDF2-HMAC-SHA256. */
+function assertIterations(iterations) {
+  if (
+    !Number.isInteger(iterations) ||
+    iterations < MIN_ITERATIONS ||
+    iterations > MAX_ITERATIONS
+  ) {
+    throw new CryptoError('BAD_ITERATIONS', 'KDF の反復回数が不正です。');
+  }
+}
+
+function decodeSalt(value) {
+  const bytes = base64ToBytes(value);
+  if (bytes.length !== SALT_BYTES) throw new CryptoError('BAD_VAULT', 'ソルトの長さが不正です。');
+  return bytes;
+}
+
 export async function deriveKeyBytes(passphrase, saltBytes, iterations = DEFAULT_ITERATIONS) {
   if (typeof passphrase !== 'string' || passphrase.length === 0) {
     throw new CryptoError('EMPTY_PASSPHRASE', 'パスフレーズを入力してください。');
   }
+  assertIterations(iterations);
   const baseKey = await crypto.subtle.importKey(
     'raw',
     utf8Encode(passphrase.normalize('NFKC')),
@@ -184,7 +203,10 @@ async function wrapRecovery(keyBytes, recoveryCode, { iterations, now }) {
     throw new CryptoError('BAD_RECOVERY_CODE', 'リカバリーコードの形式が不正です。');
   }
   const normalized = normalizeRecoveryCode(recoveryCode);
-  const recoveryIterations = Number.isInteger(iterations) && iterations >= 1000 ? iterations : DEFAULT_ITERATIONS;
+  const recoveryIterations =
+    Number.isInteger(iterations) && iterations >= MIN_ITERATIONS && iterations <= MAX_ITERATIONS
+      ? iterations
+      : DEFAULT_ITERATIONS;
   const salt = randomBytes(SALT_BYTES);
   const recKeyBytes = await deriveKeyBytes(normalized, salt, recoveryIterations);
   const recKey = await importAesKey(recKeyBytes);
@@ -217,8 +239,9 @@ export async function unlockVaultWithRecovery(meta, recoveryCode) {
   }
   const rec = meta.recovery;
   try {
+    assertIterations(rec.iterations);
     const normalized = normalizeRecoveryCode(recoveryCode);
-    const salt = base64ToBytes(rec.salt);
+    const salt = decodeSalt(rec.salt);
     const recKeyBytes = await deriveKeyBytes(normalized, salt, rec.iterations);
     const recKey = await importAesKey(recKeyBytes);
     const plain = await crypto.subtle.decrypt(
@@ -265,9 +288,7 @@ export async function createVault(
   { iterations = DEFAULT_ITERATIONS, createdBy = '', now = Date.now(), withRecovery = false } = {},
 ) {
   assertPassphrasePolicy(passphrase);
-  if (!Number.isInteger(iterations) || iterations < 1000) {
-    throw new CryptoError('BAD_ITERATIONS', 'KDF の反復回数が不正です。');
-  }
+  assertIterations(iterations);
   const salt = randomBytes(SALT_BYTES);
   const keyBytes = await deriveKeyBytes(passphrase, salt, iterations);
   const key = await importAesKey(keyBytes);
@@ -302,7 +323,8 @@ export async function unlockVault(meta, passphrase) {
   if (typeof passphrase !== 'string' || passphrase.length === 0) {
     throw new CryptoError('EMPTY_PASSPHRASE', 'パスフレーズを入力してください。');
   }
-  const salt = base64ToBytes(meta.salt);
+  assertIterations(meta.iterations);
+  const salt = decodeSalt(meta.salt);
   const keyBytes = await deriveKeyBytes(passphrase, salt, meta.iterations);
   const key = await importAesKey(keyBytes);
   try {

@@ -132,3 +132,30 @@
 
 - 暗号化する JSON は gzip 圧縮してから AES-256-GCM で暗号化します（エンベロープに `zip: "gzip"` を付与。古い `zip` 無しのエンベロープも復号可能）。履歴シャード等の肥大化を抑えます。
 - GitHub Contents API は 1 MB を超えるファイルの JSON 応答で `content: ""` / `encoding: "none"`（または 403 too large）を返すため、その場合は `Accept: application/vnd.github.raw+json` で raw 取得し、SHA は親ディレクトリ一覧から解決します。これにより 1 MB 超の履歴シャードも同期できます。
+
+## 脆弱性診断の結果と残余リスク
+
+### 診断で修正した項目（多層防御）
+- `vault.json` の未検証な KDF パラメータ（極端な iterations / 不正な salt 長）による CPU/メモリ DoS を防止（1,000〜2,000,000 回、salt 16 バイトを厳格検証）
+- 履歴 CSV エクスポートのスプレッドシート数式インジェクション対策（先頭 `= + - @ TAB CR` に `'` を付加）
+- サービスワーカーの `onMessage` で `sender.id` を検証（自拡張以外からのメッセージを拒否）
+- `GitHubClient` の絶対 URL を API ベース（`https://api.github.com/`）に制限
+- Device Flow の認証 URL・リポジトリの外部リンクを `https://github.com/` 配下に限定
+- ブックマーク HTML / 履歴 JSON インポートのファイルサイズ上限（20 MB / 50 MB）
+
+### 受容した残余リスク（設計上の制約）
+- **ローカル保存の鍵・トークン**: アクセストークンと「記憶する」場合の保管庫鍵は `chrome.storage.local` に Base64 で保存される。端末のマルウェア・ブラウザプロファイルへのローカルアクセスには耐えない（既定で記憶はオフ、自動ロックで破棄可能）。
+- **OAuth スコープ `repo`**: classic OAuth App の制約によりプライベートリポジトリ単位に権限を絞れない。GitHub App 化で軽減可能だがインストール手順が増える。
+- **ロールバック / リプレイ攻撃**: リポジトリへの書き込み権限を持つ攻撃者は、同じ鍵・パスで暗号化された**過去の正当な暗号文**へ差し戻せる（機密性は保たれるが鮮度・完全性は保証されない）。ファイル削除による可用性攻撃も可能。`vault.json` は平文のため改ざんされるとロック解除不能（DoS）になるが、パスフレーズを知らない攻撃者はデータを復号・偽造できない。
+- **メタデータ漏洩**: 端末 ID（ランダム UUID）を含むファイル名、サイズ、コミット時刻、更新頻度、バックアップ日数、シャード数、`vault.json` の KDF パラメータとソルトは GitHub 上で平文に見える。URL・タイトル・フォルダ名・拡張機能情報は暗号化される。
+- **サインアウトはローカル削除のみ**: GitHub 側のアクセストークンは失効しない。共用端末では GitHub の Authorized OAuth Apps から `Siu` を取り消すこと。OAuth App はトークン期限なしで設定されている。
+- **同期端末の信頼**: 同じ保管庫鍵を持つ端末が侵害されると、他端末へ任意の http(s) URL・ブックマーク・履歴を注入できる（鍵共有グループ内の信頼モデル）。`openTab` 等でスキームは http(s) に制限済み。
+- **CI サプライチェーン**: GitHub Actions はタグ参照（`@v4`）で、コミット SHA 固定ではない。公開前に SHA 固定・CodeQL・Dependabot の導入を推奨。
+- **gzip 展開**: 認証済み暗号文のみ展開するため、鍵を持たない攻撃者による zip bomb は不可（鍵共有端末は信頼対象）。
+
+### 良好と確認した項目
+- ランタイムの npm 依存なし（サプライチェーン面が小さい）。`innerHTML` / `eval` / `new Function` / インラインスクリプトなし。CSP は MV3 既定。
+- パスワード・トークン・シークレットのログ出力なし。公開リポジトリにシークレットなし（公開 Client ID のみ）。
+- 権限は最小（`bookmarks/history/tabs/favicon/storage/alarms/unlimitedStorage` + ホスト `api.github.com` と `github.com/login/*`）。`management` は任意権限でオンデマンド要求。コンテンツスクリプト・`<all_urls>`・`web_accessible_resources`・`externally_connectable` なし。
+- URL スキームは http(s) に制限、ブックマークバックアップのパスは正規表現検証、ファイルパスは `encodeURIComponent` / サニタイズ済み。
+- 暗号実装: PBKDF2-SHA256 600,000 回、AES-256-GCM、12 バイトランダム IV、パス AAD バインド、リカバリーコード 120 bit ラップ、改ざん検出テストあり。

@@ -226,7 +226,9 @@ function exportJson() {
 }
 
 function csvCell(value) {
-  const text = String(value ?? '');
+  let text = String(value ?? '');
+  // Prevent spreadsheet formula injection (=, +, -, @, tab, CR).
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
@@ -252,6 +254,7 @@ async function handleImport(event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
+    if (file.size > 50 * 1024 * 1024) throw new Error('ファイルが大きすぎます（上限 50 MB）。');
     const text = await file.text();
     const parsed = JSON.parse(text);
     const entries = Array.isArray(parsed) ? parsed : parsed?.entries;

@@ -154,6 +154,7 @@ async function handleImportHtml(event) {
   const message = $('message');
   clear(message);
   try {
+    if (file.size > 20 * 1024 * 1024) throw new Error('ファイルが大きすぎます（上限 20 MB）。');
     const text = await file.text();
     const items = parseBookmarksHtml(text);
     if (!items.length) throw new Error('インポートできるブックマークが見つかりませんでした。');

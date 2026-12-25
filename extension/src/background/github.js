@@ -166,6 +166,9 @@ export class GitHubClient {
 
   async _fetch(method, path, { body, headers = {}, allow404 = false } = {}) {
     const url = path.startsWith('http') ? path : `${this.apiBase}${path}`;
+    if (path.startsWith('http') && !url.startsWith(this.apiBase + '/')) {
+      throw new GitHubError('許可されていない API URL です。', { code: 'BAD_URL' });
+    }
     let response;
     try {
       response = await this.fetchImpl(url, {

@@ -174,7 +174,14 @@ function renderRepo(s) {
         h('span', { class: 'pill ok', text: '接続済み（プライベート）' }),
         h('span', { class: 'mono', text: `${s.repo.owner}/${s.repo.name}` }),
         s.repo.branch ? h('span', { class: 'muted small', text: `branch: ${s.repo.branch}` }) : null,
-        h('a', { href: s.repo.htmlUrl, target: '_blank', rel: 'noopener noreferrer', text: 'GitHub で開く' }),
+        h('a', {
+          href: /^https:\/\/github\.com\//.test(s.repo.htmlUrl || '')
+            ? s.repo.htmlUrl
+            : `https://github.com/${s.repo.owner}/${s.repo.name}`,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: 'GitHub で開く',
+        }),
       ),
     );
   } else {
@@ -319,7 +326,10 @@ function startDeviceFlow(info) {
   $('device-flow').classList.remove('hidden');
   $('user-code').textContent = info.userCode || '----';
   $('flow-status').textContent = 'GitHub での承認を待っています…';
-  const url = info.verificationUriComplete || info.verificationUri || 'https://github.com/login/device';
+  const candidate = info.verificationUriComplete || info.verificationUri || '';
+  const url = /^https:\/\/github\.com\/login\//.test(candidate)
+    ? candidate
+    : 'https://github.com/login/device';
   $('btn-open-verify').onclick = () => {
     window.open(url, '_blank', 'noopener');
   };

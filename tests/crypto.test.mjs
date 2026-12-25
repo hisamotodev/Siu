@@ -113,3 +113,20 @@ test('large payloads are gzip-compressed in the envelope and roundtrip', async (
   assert.ok(env.data.length < JSON.stringify(big).length);
   assert.deepEqual(await decryptJson(keyBytes, env, 'data/history/shard-0.enc'), big);
 });
+
+test('malformed vault metadata (extreme iterations / bad salt) is rejected', async () => {
+  const { meta } = await createVault(PASS, { iterations: ITER });
+  await assert.rejects(
+    () => unlockVault({ ...meta, iterations: 10_000_000 }, PASS),
+    (e) => e.code === 'BAD_ITERATIONS',
+  );
+  await assert.rejects(
+    () => unlockVault({ ...meta, iterations: 0 }, PASS),
+    (e) => e.code === 'BAD_ITERATIONS',
+  );
+  await assert.rejects(
+    () => unlockVault({ ...meta, salt: 'AAAA' }, PASS),
+    (e) => e.code === 'BAD_VAULT',
+  );
+  await assert.rejects(() => unlockVault({ ...meta, format: 'x' }, PASS), (e) => e.code === 'BAD_VAULT');
+});
