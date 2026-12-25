@@ -70,7 +70,7 @@
 ## GitHub 認証（SSO / OAuth Device Flow）
 
 - OAuth 2.0 Device Flow を使用。プロジェクトの OAuth App の **Client ID（公開情報）を拡張機能に埋め込み**（`extension/src/shared/build-config.js`）、エンドユーザーは Client ID を入力しません。Client secret は不要・不使用・非同梱。
-- 要求スコープは `repo`（プライベートリポジトリの作成と Contents の読み書き）。
+- 要求スコープは `repo`（プライベートリポジトリの作成と Contents の読み書き）。classic OAuth App にはリポジトリ単位で権限を絞るスコープが無いため、これが最小スコープです（より細かい権限制御には GitHub App 化が必要）。
 - 取得したアクセストークンは `chrome.storage.local` の `auth` に保存（`chrome.storage.sync` には保存しない）。
 - Device Flow の一時情報（device_code 等）は `chrome.storage.session` に保存し、完了・キャンセル・期限切れで削除。UI には user_code と認証 URL のみを返し、access token や device_code を UI に渡しません。
 - 手動アクセストークン設定は上級者向けフォールバック。classic PAT の `repo` スコープ、または対象リポジトリへの Contents / Administration 書き込み権限が必要です。
@@ -80,7 +80,7 @@
 
 - リポジトリ接続時、既存リポジトリは `private === true` であることを確認し、公開リポジトリは拒否（`REPO_NOT_PRIVATE`）。
 - 存在しない場合は `POST /user/repos` で `private: true` を指定して自動作成。
-- 拡張機能は `api.github.com` と `github.com` 以外へのホスト権限を持ちません。
+- 拡張機能のホスト権限は `https://api.github.com/*` と `https://github.com/login/*`（Device Flow の 2 エンドポイント用）のみです。コンテンツスクリプトや `<all_urls>` は要求しません。
 
 ## 脅威モデルと制限
 

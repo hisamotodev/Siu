@@ -145,9 +145,17 @@ cd Siu
 | `bookmarks` | ネイティブブックマークの読み書き |
 | `history` | ネイティブ履歴の読み取り・変更検知 |
 | `tabs` | 開いているタブの取得、履歴フォールバック記録 |
-| `storage`, `unlimitedStorage` | 設定・暗号化キャッシュ・仮想ブックマーク・ローカル履歴ソースの保存 |
+| `storage`, `unlimitedStorage` | 設定・暗号化キャッシュ・仮想ブックマーク・ローカル履歴ソースの保存（`unlimitedStorage` は容量上限の緩和のみで、データへのアクセス権限は増えません） |
 | `alarms` | 定期同期 |
-| `host_permissions: api.github.com, github.com` | GitHub API / OAuth Device Flow |
+| `host_permissions: https://api.github.com/*` | GitHub REST API（リポジトリ・Contents の読み書き） |
+| `host_permissions: https://github.com/login/*` | OAuth Device Flow の 2 エンドポイント（`/login/device/code`, `/login/oauth/access_token`）のみ |
+
+#### 最小権限方針
+
+- コンテンツスクリプト・`<all_urls>`・`web_accessible_resources`・`identity` などは要求しません。
+- `github.com` のホスト権限は `/login/*` 配下の Device Flow 用パスに限定しています。
+- `bookmarks` / `history` / `tabs` は同期機能の実装上必須のため必須権限としています（これらを外すと機能自体が提供できません）。
+- **OAuth スコープは `repo`** です。classic OAuth App のスコープ体系には「特定のプライベートリポジトリの Contents だけ」という細かい指定が無く、プライベートリポジトリの読み書きと作成には `repo` が最小スコープです（全リポジトリではなく「ユーザーが選んだリポジトリのみ」に絞りたい場合は GitHub App への移行が必要ですが、インストール操作が増えるため本拡張機能では採用していません）。
 
 ---
 
@@ -204,7 +212,7 @@ data/tabs/<deviceId>.enc        # AES-256-GCM: 端末ごとの開いているタ
 ## 開発
 
 ```bash
-npm test          # ユニット + 統合テスト（57 テスト）
+npm test          # ユニット + 統合テスト（59 テスト）
 npm run icons     # extension/icons/*.png を再生成
 npm run package   # dist/siu-1.0.0.zip を生成
 node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Client ID を設定

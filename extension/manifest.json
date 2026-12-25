@@ -15,7 +15,7 @@
   ],
   "host_permissions": [
     "https://api.github.com/*",
-    "https://github.com/*"
+    "https://github.com/login/*"
   ],
   "background": {
     "service_worker": "src/background/service-worker.js",
