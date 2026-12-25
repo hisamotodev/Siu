@@ -1,3 +1,8 @@
+import {
+  pollDeviceFlow as githubPollDeviceFlow,
+  startDeviceFlow as githubStartDeviceFlow,
+} from '../background/github.js';
+import { resolveClientId } from '../shared/build-config.js';
 import { icon } from '../shared/icons.js';
 import { generatePassphrase, generateRandomPassword } from '../shared/passphrase.js';
 import {
@@ -313,17 +318,33 @@ async function handleSignIn() {
   const btn = $('btn-signin');
   btn.disabled = true;
   try {
-    const started = await send('auth:device-start');
-    startDeviceFlow(started);
+    let started;
+    let context = { direct: false, clientId: '', deviceCode: '' };
+    try {
+      started = await send('auth:device-start');
+    } catch (err) {
+      if (err.code !== 'NETWORK') throw err;
+      // Fallback for environments where the service worker cannot reach
+      // github.com (e.g. some Android/Chromium builds): run Device Flow
+      // directly from this extension page.
+      const clientId = resolveClientId();
+      if (!clientId) throw err;
+      started = await githubStartDeviceFlow({ clientId });
+      context = { direct: true, clientId, deviceCode: started.deviceCode };
+    }
+    startDeviceFlow(started, context);
   } catch (err) {
     btn.disabled = false;
     showError('auth-error', err.message);
   }
 }
 
-function startDeviceFlow(info) {
+function startDeviceFlow(info, context = {}) {
   stopFlow();
   flow.info = info;
+  flow.direct = Boolean(context.direct);
+  flow.clientId = context.clientId || '';
+  flow.deviceCode = context.deviceCode || '';
   flow.interval = Number(info.interval) || 5;
   $('auth-signed-out').classList.add('hidden');
   $('device-flow').classList.remove('hidden');
@@ -333,14 +354,15 @@ function startDeviceFlow(info) {
   const url = /^https:\/\/github\.com\/login\//.test(candidate)
     ? candidate
     : 'https://github.com/login/device';
-  $('btn-open-verify').onclick = () => {
-    window.open(url, '_blank', 'noopener');
+  const openVerification = async () => {
+    try {
+      await chrome.tabs.create({ url });
+    } catch {
+      window.open(url, '_blank', 'noopener');
+    }
   };
-  try {
-    window.open(url, '_blank', 'noopener');
-  } catch {
-    // popup blockers are fine; the user can click the button
-  }
+  $('btn-open-verify').onclick = openVerification;
+  openVerification();
   schedulePoll();
 }
 
@@ -352,7 +374,25 @@ function schedulePoll() {
 async function pollDevice() {
   if (!flow.info) return;
   try {
-    const result = await send('auth:device-poll');
+    let result;
+    if (flow.direct) {
+      const raw = await githubPollDeviceFlow({
+        clientId: flow.clientId,
+        deviceCode: flow.deviceCode,
+      });
+      if (raw.status === 'success') {
+        const res = await send('auth:set-token', {
+          token: raw.token,
+          tokenType: 'oauth',
+          scope: raw.scope || '',
+        });
+        result = { status: 'success', user: res.user };
+      } else {
+        result = raw;
+      }
+    } else {
+      result = await send('auth:device-poll');
+    }
     if (!flow.info) return;
     if (result.status === 'pending') {
       $('flow-status').textContent = 'GitHub での承認を待っています…';
@@ -399,6 +439,9 @@ function stopFlow() {
   if (flow.timer) clearTimeout(flow.timer);
   flow.timer = null;
   flow.info = null;
+  flow.direct = false;
+  flow.clientId = '';
+  flow.deviceCode = '';
 }
 
 async function handlePat() {

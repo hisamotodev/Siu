@@ -82,7 +82,7 @@
 
 - リポジトリ接続時、既存リポジトリは `private === true` であることを確認し、公開リポジトリは拒否（`REPO_NOT_PRIVATE`）。
 - 存在しない場合は `POST /user/repos` で `private: true` を指定して自動作成。
-- 拡張機能のホスト権限は `https://api.github.com/*` と `https://github.com/login/*`（Device Flow の 2 エンドポイント用）のみです。コンテンツスクリプトや `<all_urls>` は要求しません。
+- 拡張機能のホスト権限は `https://api.github.com/*` と `https://github.com/*`（Device Flow 用。Titanium など一部環境でパス限定の権限が機能しないため GitHub オリジン全体）のみです。コンテンツスクリプトや `<all_urls>` は要求しません。
 - `management` は必須権限ではなく `optional_permissions` です。拡張機能の一覧同期を有効にしたい場合のみ、拡張機能ページのユーザー操作で許可を要求します。未許可でも他端末の一覧の閲覧・全同期機能は動作します。
 - `management` 権限は拡張機能一覧の読み取りと有効/無効の切替にのみ使用し、拡張機能のアンインストールや自動インストールは行いません（インストール API はブラウザに存在しません）。
 

@@ -19,7 +19,7 @@ test('manifest requests only the permissions required by the sync features', () 
   assert.deepEqual(manifest.omnibox, { keyword: 'siu' });
   assert.deepEqual(manifest.host_permissions, [
     'https://api.github.com/*',
-    'https://github.com/login/*',
+    'https://github.com/*',
   ]);
   // Optional permission is requested on demand only (Extensions page).
   assert.deepEqual(manifest.optional_permissions, ['management']);
@@ -51,6 +51,5 @@ test('host permissions cover every GitHub endpoint the background fetches', () =
     );
   }
   // The device flow endpoints are the only reason github.com is listed.
-  assert.ok(manifest.host_permissions.includes('https://github.com/login/*'));
-  assert.equal(manifest.host_permissions.includes('https://github.com/*'), false);
+  assert.ok(manifest.host_permissions.includes('https://github.com/*'));
 });

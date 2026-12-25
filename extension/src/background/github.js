@@ -34,10 +34,12 @@ async function readJson(response) {
   }
 }
 
-function networkError() {
-  return new GitHubError('GitHub に接続できませんでした。ネットワーク接続を確認してください。', {
-    code: 'NETWORK',
-  });
+function networkError(cause) {
+  const detail = cause?.message || (typeof cause === 'string' ? cause : '');
+  return new GitHubError(
+    `GitHub に接続できませんでした（ネットワークまたは権限の問題）${detail ? `: ${detail}` : ''}`,
+    { code: 'NETWORK' },
+  );
 }
 
 export function normalizeClientId(clientId) {
@@ -63,8 +65,8 @@ export async function startDeviceFlow({ clientId, scope = OAUTH_SCOPE, fetchImpl
       headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ client_id: id, scope }).toString(),
     });
-  } catch {
-    throw networkError();
+  } catch (err) {
+    throw networkError(err);
   }
   const data = await readJson(response);
   if (!response.ok || data.error) {
@@ -107,8 +109,8 @@ export async function pollDeviceFlow({ clientId, deviceCode, fetchImpl = fetch }
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       }).toString(),
     });
-  } catch {
-    throw networkError();
+  } catch (err) {
+    throw networkError(err);
   }
   const data = await readJson(response);
   if (data.access_token) {
@@ -183,8 +185,8 @@ export class GitHubClient {
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
-    } catch {
-      throw networkError();
+    } catch (err) {
+      throw networkError(err);
     }
     if (allow404 && response.status === 404) return { notFound: true, response };
     if (response.status === 304) return { notModified: true, response };

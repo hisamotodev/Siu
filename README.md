@@ -173,12 +173,12 @@ cd Siu
 | `favicon` | 履歴ページでの favicon 表示（`_favicon/` 経由） |
 | `management`（**任意権限**） | この端末の拡張機能一覧の取得と有効/無効の切替。拡張機能ページのボタンから必要なときだけ要求します（未許可でも他端末の一覧は閲覧可能） |
 | `host_permissions: https://api.github.com/*` | GitHub REST API（リポジトリ・Contents の読み書き） |
-| `host_permissions: https://github.com/login/*` | OAuth Device Flow の 2 エンドポイント（`/login/device/code`, `/login/oauth/access_token`）のみ |
+| `host_permissions: https://github.com/*` | OAuth Device Flow（`/login/device/code`, `/login/oauth/access_token`）および認証ページ用（Titanium など一部環境でパス限定権限が機能しないため GitHub オリジン全体） |
 
 #### 最小権限方針
 
 - コンテンツスクリプト・`<all_urls>`・`web_accessible_resources`・`identity` などは要求しません。
-- `github.com` のホスト権限は `/login/*` 配下の Device Flow 用パスに限定しています。
+- `github.com` のホスト権限は GitHub オリジンのみに限定しています（Device Flow 用。Titanium の互換性のためパス指定はしていません）。
 - `bookmarks` / `history` / `tabs` は同期機能の実装上必須のため必須権限としています（これらを外すと機能自体が提供できません）。
 - `management` は必須権限にせず `optional_permissions` にしています。拡張機能ページで「拡張機能の同期を有効にする」を押したときだけ許可を求めます。
 - **OAuth スコープは `repo`** です。classic OAuth App のスコープ体系には「特定のプライベートリポジトリの Contents だけ」という細かい指定が無く、プライベートリポジトリの読み書きと作成には `repo` が最小スコープです（全リポジトリではなく「ユーザーが選んだリポジトリのみ」に絞りたい場合は GitHub App への移行が必要ですが、インストール操作が増えるため本拡張機能では採用していません）。

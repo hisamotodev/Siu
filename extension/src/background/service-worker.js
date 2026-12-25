@@ -607,7 +607,12 @@ async function handleMessage(message) {
     case 'auth:set-token': {
       const token = String(payload.token || '').trim();
       if (!token) throw new HandlerError('アクセストークンを入力してください。', 'EMPTY_TOKEN');
-      const user = await completeSignIn({ token, tokenType: 'pat', scope: 'manual' });
+      const isOauth = payload.tokenType === 'oauth';
+      const user = await completeSignIn({
+        token,
+        tokenType: isOauth ? 'oauth' : 'pat',
+        scope: payload.scope || (isOauth ? 'repo' : 'manual'),
+      });
       return { user };
     }
 
