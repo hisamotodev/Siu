@@ -99,3 +99,17 @@ test('decrypting with a wrong key fails', async () => {
     (err) => err.code === 'DECRYPT_FAILED',
   );
 });
+
+test('large payloads are gzip-compressed in the envelope and roundtrip', async () => {
+  const { keyBytes } = await createVault(PASS, { iterations: ITER });
+  const big = {
+    items: Array.from({ length: 2000 }, (_, i) => ({
+      url: `https://example${i}.example/`,
+      title: 'Example Title '.repeat(3),
+    })),
+  };
+  const env = await encryptJson(keyBytes, big, 'data/history/shard-0.enc');
+  assert.equal(env.zip, 'gzip');
+  assert.ok(env.data.length < JSON.stringify(big).length);
+  assert.deepEqual(await decryptJson(keyBytes, env, 'data/history/shard-0.enc'), big);
+});

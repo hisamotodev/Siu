@@ -123,9 +123,15 @@ function renderAuth(s) {
 function renderRepo(s) {
   const box = $('repo-status');
   clear(box);
-  const btn = $('btn-connect-repo');
-  btn.disabled = !s.auth;
-  btn.onclick = handleConnectRepo;
+  const createBtn = $('btn-create-repo');
+  const connectBtn = $('btn-connect-repo');
+  const disconnectBtn = $('btn-disconnect-repo');
+  createBtn.disabled = !s.auth;
+  connectBtn.disabled = !s.auth;
+  createBtn.onclick = () => handleRepoAction('create');
+  connectBtn.onclick = () => handleRepoAction('connect');
+  disconnectBtn.onclick = handleDisconnectRepo;
+  disconnectBtn.classList.toggle('hidden', !s.repo);
   if (s.repo) {
     box.appendChild(
       h('div', { class: 'row wrap' },
@@ -139,7 +145,9 @@ function renderRepo(s) {
     box.appendChild(
       h('span', {
         class: 'muted small',
-        text: s.auth ? 'まだ接続されていません。リポジトリ名を確認して接続してください。' : '先に GitHub へサインインしてください。',
+        text: s.auth
+          ? 'まだ接続されていません。リポジトリ名を入力して「新規リポジトリを作成」または「既存リポジトリに接続」を選んでください。'
+          : '先に GitHub へサインインしてください。',
       }),
     );
   }
@@ -382,15 +390,15 @@ async function handleSignOut() {
 // Repo / vault handlers
 // ---------------------------------------------------------------------------
 
-async function handleConnectRepo() {
+async function handleRepoAction(mode) {
   const repoName = $('repo-name').value.trim();
   hideError('repo-error');
-  const btn = $('btn-connect-repo');
+  const btn = mode === 'create' ? $('btn-create-repo') : $('btn-connect-repo');
   const previous = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '接続中…';
+  btn.textContent = mode === 'create' ? '作成中…' : '接続中…';
   try {
-    const res = await send('repo:connect', { repoName });
+    const res = await send('repo:connect', { repoName, mode });
     await send('options:save', { repoName: res.repo.name });
     showToast(
       res.repo.created
@@ -402,6 +410,28 @@ async function handleConnectRepo() {
     showError('repo-error', err.message);
     btn.disabled = false;
     btn.textContent = previous;
+  }
+}
+
+async function handleDisconnectRepo() {
+  if (
+    !window.confirm(
+      '同期リポジトリとの接続を解除します。ローカルのブックマーク・履歴は残りますが、保管庫のロックは解除され、再接続時はパスフレーズ（またはリカバリーコード）の入力が必要です。よろしいですか？',
+    )
+  ) {
+    return;
+  }
+  hideError('repo-error');
+  const btn = $('btn-disconnect-repo');
+  btn.disabled = true;
+  try {
+    await send('repo:disconnect');
+    showToast('同期リポジトリの接続を解除しました');
+    await load();
+  } catch (err) {
+    showError('repo-error', err.message);
+  } finally {
+    btn.disabled = false;
   }
 }
 

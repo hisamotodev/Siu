@@ -226,7 +226,7 @@ async function completeSignIn({ token, tokenType, scope }) {
   return { login: user.login, name: user.name, avatarUrl: user.avatarUrl, tokenType };
 }
 
-async function handleRepoConnect({ repoName }) {
+async function handleRepoConnect({ repoName, mode = 'connect' }) {
   const auth = await store.getAuth();
   if (!auth?.token) throw new HandlerError('GitHub にサインインしてください。', 'NO_AUTH');
   const name = String(repoName || '').trim();
@@ -240,16 +240,28 @@ async function handleRepoConnect({ repoName }) {
   const client = new GitHubClient({ token: auth.token });
   let repo = await client.getRepo(auth.login, name);
   let created = false;
-  if (repo) {
+  if (mode === 'create') {
+    if (repo) {
+      throw new HandlerError(
+        `同名のリポジトリ「${name}」が既に存在します。別の名前を指定するか、「既存リポジトリに接続」を使用してください。`,
+        'REPO_EXISTS',
+      );
+    }
+    repo = await client.createPrivateRepo(name);
+    created = true;
+  } else {
+    if (!repo) {
+      throw new HandlerError(
+        `リポジトリ「${name}」が見つかりません。名前を確認するか、「新規リポジトリを作成」を使用してください。`,
+        'REPO_NOT_FOUND',
+      );
+    }
     if (!repo.private) {
       throw new HandlerError(
         '公開リポジトリは同期先に使えません。プライベートリポジトリの名前を指定してください。',
         'REPO_NOT_PRIVATE',
       );
     }
-  } else {
-    repo = await client.createPrivateRepo(name);
-    created = true;
   }
   const config = {
     owner: repo.owner || auth.login,
@@ -302,6 +314,29 @@ async function handleRepoConnect({ repoName }) {
         : null,
     },
   };
+}
+
+async function handleRepoDisconnect() {
+  await store.removeKey(chrome.storage.local, 'repoConfig');
+  await store.removeKey(chrome.storage.local, 'vaultMeta');
+  await store.removeKey(chrome.storage.local, 'fileCache');
+  await store.removeKey(chrome.storage.local, 'devicesCache');
+  await store.removeKey(chrome.storage.local, 'tabsState');
+  await store.removeKey(chrome.storage.local, 'extensionsState');
+  await store.clearVaultKey();
+  await store.resetBookmarkSnapshot();
+  await engine.markAllHistoryDirty();
+  await chrome.alarms.clear(AUTOLOCK_ALARM).catch(() => {});
+  await store.setSyncStatus({
+    state: 'idle',
+    lastSyncAt: 0,
+    lastError: '',
+    lastErrorAt: 0,
+    lastDurationMs: 0,
+    details: {},
+  });
+  await refreshBadge();
+  return { ok: true };
 }
 
 async function handleVaultCreate({ passphrase, remember }) {
@@ -583,7 +618,10 @@ async function handleMessage(message) {
       return { ok: true };
 
     case 'repo:connect':
-      return handleRepoConnect({ repoName: payload.repoName });
+      return handleRepoConnect({ repoName: payload.repoName, mode: payload.mode || 'connect' });
+
+    case 'repo:disconnect':
+      return handleRepoDisconnect();
 
     case 'vault:create':
       return handleVaultCreate(payload);

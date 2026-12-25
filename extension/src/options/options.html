@@ -80,14 +80,14 @@
           データはあなたの GitHub アカウントのプライベートリポジトリに保存されます。
           存在しない場合は自動でプライベート作成します（公開リポジトリは拒否します）。
         </p>
-        <div class="field-row">
-          <label class="field">
-            リポジトリ名
-            <input id="repo-name" type="text" placeholder="siu-vault" autocomplete="off" spellcheck="false" />
-          </label>
-          <div class="field-action">
-            <button id="btn-connect-repo" class="btn primary">リポジトリを作成 / 接続</button>
-          </div>
+        <label class="field">
+          リポジトリ名
+          <input id="repo-name" type="text" placeholder="siu-vault" autocomplete="off" spellcheck="false" />
+        </label>
+        <div class="row wrap repo-actions">
+          <button id="btn-create-repo" class="btn primary">新規リポジトリを作成</button>
+          <button id="btn-connect-repo" class="btn">既存リポジトリに接続</button>
+          <button id="btn-disconnect-repo" class="btn danger hidden">接続を解除</button>
         </div>
         <div id="repo-status" class="small"></div>
         <div id="repo-error" class="banner error hidden"></div>

@@ -248,3 +248,46 @@ test('rate limit responses map to RATE_LIMIT', async () => {
   });
   await assert.rejects(() => client.getUser(), (err) => err.code === 'RATE_LIMIT');
 });
+
+test('getFile falls back to raw media type for large files returned with encoding none', async () => {
+  const rawText = JSON.stringify({ format: 'siu-enc-v1', alg: 'AES-256-GCM', iv: 'AA==', data: 'BB==' });
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, accept: init.headers.Accept });
+    if (init.headers.Accept === 'application/vnd.github.raw+json') {
+      return new Response(rawText, { status: 200, headers: { ETag: '"raw-etag"' } });
+    }
+    return jsonResponse(
+      200,
+      { content: '', encoding: 'none', size: 5_000_000, sha: 'big-sha', type: 'file' },
+      { ETag: '"meta-etag"' },
+    );
+  };
+  const cache = new Map();
+  const client = new GitHubClient({ token: 't', fetchImpl });
+  const file = await client.getFile('u', 'r', 'data/history/shard-0.enc', { ref: 'main', cache });
+  assert.equal(file.content, rawText);
+  assert.equal(file.sha, 'big-sha');
+  assert.equal(file.etag, '"raw-etag"');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].accept, 'application/vnd.github.raw+json');
+});
+
+test('getFile falls back to raw when the Contents API rejects a too-large blob', async () => {
+  const rawText = '{"format":"siu-enc-v1"}';
+  const fetchImpl = async (url, init) => {
+    if (init.headers.Accept === 'application/vnd.github.raw+json') {
+      return new Response(rawText, { status: 200, headers: { ETag: '"e2"' } });
+    }
+    if (url.includes('/contents/data/history/shard-0.enc')) {
+      return jsonResponse(403, { message: 'This API returns blobs up to 1 MB in size.' });
+    }
+    return jsonResponse(200, [
+      { name: 'shard-0.enc', path: 'data/history/shard-0.enc', sha: 'sha-from-dir', type: 'file', size: 10 },
+    ]);
+  };
+  const client = new GitHubClient({ token: 't', fetchImpl });
+  const file = await client.getFile('u', 'r', 'data/history/shard-0.enc', { ref: 'main' });
+  assert.equal(file.content, rawText);
+  assert.equal(file.sha, 'sha-from-dir');
+});

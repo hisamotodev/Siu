@@ -92,13 +92,31 @@ export async function importAesKey(rawKeyBytes) {
  * `path` binds the ciphertext to its logical repository path (AAD).
  * Returns a JSON-serialisable envelope ready to be uploaded as-is.
  */
+async function gzipBytes(bytes) {
+  if (typeof CompressionStream === 'undefined' || typeof Blob === 'undefined') return null;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
+async function gunzipBytes(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 export async function encryptJson(rawKeyOrKey, value, path) {
   const key = await ensureKey(rawKeyOrKey);
   const plain = utf8Encode(JSON.stringify(value));
-  const { iv, cipher } = await encryptRaw(key, plain, aadForPath(path));
+  const gz = await gzipBytes(plain);
+  const useGzip = Boolean(gz && gz.length < plain.length);
+  const { iv, cipher } = await encryptRaw(key, useGzip ? gz : plain, aadForPath(path));
   return {
     format: ENVELOPE_FORMAT,
     alg: ENVELOPE_ALG,
+    ...(useGzip ? { zip: 'gzip' } : {}),
     iv: bytesToBase64(iv),
     data: bytesToBase64(cipher),
   };
@@ -127,12 +145,20 @@ export async function decryptJson(rawKeyOrKey, envelope, path) {
   const data = base64ToBytes(envelope.data);
   if (iv.length !== IV_BYTES) throw new CryptoError('BAD_ENVELOPE', 'IV が不正です。');
   try {
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv, additionalData: aadForPath(path), tagLength: 128 },
-      key,
-      data,
+    const plainBytes = new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv, additionalData: aadForPath(path), tagLength: 128 },
+        key,
+        data,
+      ),
     );
-    return JSON.parse(utf8Decode(new Uint8Array(plain)));
+    let plain = plainBytes;
+    if (envelope.zip === 'gzip') {
+      plain = await gunzipBytes(plainBytes);
+    } else if (envelope.zip !== undefined) {
+      throw new CryptoError('UNSUPPORTED_ENVELOPE', '未対応の圧縮形式です。');
+    }
+    return JSON.parse(utf8Decode(plain));
   } catch (err) {
     if (err instanceof CryptoError) throw err;
     throw new CryptoError('DECRYPT_FAILED', '復号に失敗しました（パスフレーズ違い、またはデータ改ざん）。');

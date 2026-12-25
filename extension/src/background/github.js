@@ -255,10 +255,18 @@ export class GitHubClient {
     const cached = cache ? await cache.get(cacheKey) : null;
     const query = ref ? `?ref=${encodeURIComponent(ref)}` : '';
     const headers = cached?.etag ? { 'If-None-Match': cached.etag } : {};
-    const result = await this._fetch('GET', `${contentPath(owner, repo, path)}${query}`, {
-      headers,
-      allow404: true,
-    });
+    const url = `${contentPath(owner, repo, path)}${query}`;
+    let result;
+    try {
+      result = await this._fetch('GET', url, { headers, allow404: true });
+    } catch (err) {
+      // Files larger than 1 MB cannot be fetched as base64 JSON via the
+      // Contents API; fall back to the raw media type.
+      if (err?.code === 'FORBIDDEN' && /too large|1 MB|blobs up to/i.test(err.message)) {
+        return this._getFileRaw(owner, repo, path, ref, cacheKey, cache, cached);
+      }
+      throw err;
+    }
     if (result.notFound) {
       if (cache) await cache.delete(cacheKey);
       return null;
@@ -273,12 +281,51 @@ export class GitHubClient {
       };
     }
     const data = await readJson(result.response);
-    if (Array.isArray(data) || typeof data.content !== 'string') {
+    if (Array.isArray(data) || typeof data !== 'object' || data === null) {
       throw new GitHubError(`${path} はファイルではありません。`, { code: 'NOT_A_FILE' });
+    }
+    const etag = result.response.headers.get('etag') || '';
+    // Large files are returned with encoding="none" and an empty content field.
+    if (data.encoding === 'none' || (typeof data.content !== 'string')) {
+      return this._getFileRaw(owner, repo, path, ref, cacheKey, cache, cached, data.sha, etag);
+    }
+    if ((data.size || 0) > 0 && data.content === '') {
+      return this._getFileRaw(owner, repo, path, ref, cacheKey, cache, cached, data.sha, etag);
     }
     const content = utf8Decode(base64ToBytes(data.content.replace(/\n/g, '')));
     const sha = data.sha;
-    const etag = result.response.headers.get('etag') || '';
+    if (cache) await cache.set(cacheKey, { content, sha, etag });
+    return { content, sha, etag };
+  }
+
+  async _getFileRaw(owner, repo, path, ref, cacheKey, cache, cached, knownSha, knownEtag) {
+    const query = ref ? `?ref=${encodeURIComponent(ref)}` : '';
+    const url = `${contentPath(owner, repo, path)}${query}`;
+    let result;
+    try {
+      result = await this._fetch('GET', url, {
+        headers: { Accept: 'application/vnd.github.raw+json' },
+        allow404: true,
+      });
+    } catch (err) {
+      throw err;
+    }
+    if (result.notFound) {
+      if (cache) await cache.delete(cacheKey);
+      return null;
+    }
+    const content = await result.response.text();
+    const etag = result.response.headers.get('etag') || knownEtag || '';
+    let sha = knownSha || '';
+    if (!sha) {
+      // Resolve the blob sha from the parent directory listing.
+      const slash = path.lastIndexOf('/');
+      const dir = slash >= 0 ? path.slice(0, slash) : '';
+      const fileName = slash >= 0 ? path.slice(slash + 1) : path;
+      const entries = await this.listDir(owner, repo, dir, ref);
+      const found = (entries || []).find((entry) => entry.name === fileName);
+      sha = found?.sha || '';
+    }
     if (cache) await cache.set(cacheKey, { content, sha, etag });
     return { content, sha, etag };
   }
