@@ -32,13 +32,28 @@ function walk(dir, base = dir) {
   return files;
 }
 
+const envClientId = String(process.env.HT_SYNC_CLIENT_ID || '').trim();
+if (envClientId && !/^[A-Za-z0-9._-]{6,100}$/.test(envClientId)) {
+  console.error('HT_SYNC_CLIENT_ID must look like a GitHub OAuth App Client ID');
+  process.exit(1);
+}
+
 const files = walk(extensionDir);
 const localParts = [];
 const centralParts = [];
 let offset = 0;
 
 for (const file of files) {
-  const data = fs.readFileSync(file.full);
+  let data = fs.readFileSync(file.full);
+  if (envClientId && file.rel === 'src/shared/build-config.js') {
+    const source = data.toString('utf8');
+    const pattern = /export const DEFAULT_CLIENT_ID = '[^']*';/;
+    if (!pattern.test(source)) {
+      console.error('DEFAULT_CLIENT_ID declaration not found in build-config.js');
+      process.exit(1);
+    }
+    data = Buffer.from(source.replace(pattern, `export const DEFAULT_CLIENT_ID = '${envClientId}';`), 'utf8');
+  }
   const name = Buffer.from(file.rel, 'utf8');
   const crc = crc32(data);
 

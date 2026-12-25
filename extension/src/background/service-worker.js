@@ -1,6 +1,7 @@
 // MV3 service worker: message API for the UI, event listeners that trigger
 // incremental syncs, periodic alarm, and badge updates.
 
+import { resolveClientId } from '../shared/build-config.js';
 import { verifyVaultKey } from '../shared/crypto.js';
 import { GitHubClient, pollDeviceFlow, startDeviceFlow } from './github.js';
 import * as store from './store.js';
@@ -118,7 +119,6 @@ async function getStatusSummary() {
   const capabilities = engine.getCapabilities();
   return {
     settings: {
-      clientId: settings.clientId,
       repoName: settings.repoName,
       autoSync: settings.autoSync,
       syncIntervalMinutes: settings.syncIntervalMinutes,
@@ -182,11 +182,11 @@ async function resetCachesForNewVault() {
   });
 }
 
-function requireClientId(value) {
-  const id = String(value || '').trim();
+function requireBuildClientId() {
+  const id = resolveClientId();
   if (!id) {
     throw new HandlerError(
-      'GitHub OAuth App の Client ID を入力してください（README の「GitHub SSO の設定」を参照）。',
+      'このビルドには GitHub OAuth App の Client ID が設定されていません。README の「開発者・セルフホスト向け」を参照して Client ID を設定してください。',
       'MISSING_CLIENT_ID',
     );
   }
@@ -332,7 +332,6 @@ async function handleVaultLock() {
 
 async function handleOptionsSave(patch = {}) {
   const allowed = {};
-  if (typeof patch.clientId === 'string') allowed.clientId = patch.clientId.trim();
   if (typeof patch.repoName === 'string') {
     const name = patch.repoName.trim();
     if (!REPO_NAME_PATTERN.test(name)) {
@@ -373,8 +372,7 @@ async function handleMessage(message) {
       return handleOptionsSave(payload);
 
     case 'auth:device-start': {
-      const settings = await store.getSettings();
-      const clientId = requireClientId(payload.clientId || settings.clientId);
+      const clientId = requireBuildClientId();
       const flow = await startDeviceFlow({ clientId });
       await store.setPendingDeviceFlow({
         clientId,

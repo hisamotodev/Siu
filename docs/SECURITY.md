@@ -69,7 +69,7 @@
 
 ## GitHub 認証（SSO / OAuth Device Flow）
 
-- OAuth 2.0 Device Flow を使用。必要なのは **公開情報である Client ID のみ** で、Client secret は不要・不使用・非同梱。
+- OAuth 2.0 Device Flow を使用。プロジェクトの OAuth App の **Client ID（公開情報）を拡張機能に埋め込み**（`extension/src/shared/build-config.js`）、エンドユーザーは Client ID を入力しません。Client secret は不要・不使用・非同梱。
 - 要求スコープは `repo`（プライベートリポジトリの作成と Contents の読み書き）。
 - 取得したアクセストークンは `chrome.storage.local` の `auth` に保存（`chrome.storage.sync` には保存しない）。
 - Device Flow の一時情報（device_code 等）は `chrome.storage.session` に保存し、完了・キャンセル・期限切れで削除。UI には user_code と認証 URL のみを返し、access token や device_code を UI に渡しません。

@@ -21,7 +21,7 @@
       <section class="card" id="sec-auth">
         <h2><span class="step">1</span>GitHub SSO サインイン</h2>
         <p class="section-desc">
-          GitHub の OAuth 2.0 Device Flow でサインインします。クライアントシークレットは不要で、拡張機能にも保存されません。
+          「GitHub でサインイン」を押すと GitHub の認証ページが開きます。表示されるコードを入力して承認するだけで完了します（Client ID やシークレットの入力は不要です）。
           取得したアクセストークンはこの端末の拡張機能ストレージにのみ保存されます。
         </p>
 
@@ -38,31 +38,13 @@
         </div>
 
         <div id="auth-signed-out" class="stack">
-          <label class="field">
-            GitHub OAuth App の Client ID
-            <input id="client-id" type="text" placeholder="Iv1.xxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
-          </label>
           <div class="row wrap">
             <button id="btn-signin" class="btn primary">GitHub でサインイン</button>
-            <button id="btn-save-client" class="btn">Client ID を保存</button>
+          </div>
+          <div class="small muted">
+            ボタンを押すと GitHub の認証ページが開きます。表示されるコードを入力して承認するだけで完了します。
           </div>
           <div id="auth-error" class="banner error hidden"></div>
-
-          <details class="advanced">
-            <summary>OAuth App の作成方法（初回のみ・1 分で完了）</summary>
-            <ol class="guide-list">
-              <li>
-                <a href="https://github.com/settings/applications/new" target="_blank" rel="noopener noreferrer">
-                  GitHub Settings → New OAuth App
-                </a>
-                を開く
-              </li>
-              <li>Application name は任意（例: <code>Helium Titanium Sync</code>）</li>
-              <li>Homepage URL は任意の URL（例: このリポジトリの URL）、Authorization callback URL は <code>http://localhost</code> で可（Device Flow では使用しません）</li>
-              <li>作成後に <b>Enable Device Flow</b> をチェックして Update application</li>
-              <li>表示される <b>Client ID</b> を上の欄に貼り付け（<b>Client secret は不要です。入力しないでください</b>）</li>
-            </ol>
-          </details>
 
           <details class="advanced">
             <summary>アクセストークンを手動で設定（上級者向けフォールバック）</summary>

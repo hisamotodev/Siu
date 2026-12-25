@@ -3,7 +3,7 @@
 **Helium ブラウザ**と **Titanium ブラウザ**（Android）の **ブックマークバー・履歴・タブ** を、E2E 暗号化して同期する Chromium 拡張機能（Manifest V3）です。
 
 - 同期データは **各ユーザー自身の GitHub プライベートリポジトリ** に保存されます（自動でプライベート作成、公開リポジトリは拒否）。
-- GitHub 連携は **GitHub SSO（OAuth 2.0 Device Flow）**。クライアントシークレット不要、拡張機能にシークレットを同梱しません。
+- GitHub 連携は **GitHub SSO（OAuth 2.0 Device Flow）**。Client ID の入力は不要（公開 Client ID を埋め込み済み）、クライアントシークレットも不要・非同梱です。
 - ブックマーク・履歴・タブ・端末情報は、端末上で **AES-256-GCM** 暗号化してからアップロードされます。パスフレーズは端末外に一切送信されません。
 
 > このリポジトリ（公開）には機密情報（クライアントシークレット、アクセストークン、パスフレーズ、実データ）は含まれていません。
@@ -18,7 +18,7 @@
 | 履歴の統合同期 | 各端末の履歴を URL 単位で統合し、全端末の履歴を「同期履歴」ページで検索・閲覧可能 |
 | タブ同期 | 各端末で開いているタブ（http/https）を暗号化して共有。他端末のタブをワンクリックで開く |
 | E2E 暗号化 | PBKDF2-SHA256（600,000 回）で鍵導出 + AES-256-GCM。各ファイルはリポジトリ内パスに AAD で紐付け |
-| GitHub SSO | OAuth 2.0 Device Flow（ユーザーコード入力式）。トークンは端末の拡張機能ストレージにのみ保存 |
+| GitHub SSO | ボタン 1 つで GitHub サインイン（OAuth 2.0 Device Flow）。**Client ID 入力不要**（公開 Client ID を拡張機能に埋め込み）。トークンは端末の拡張機能ストレージにのみ保存 |
 | プライベートリポジトリ | 初回に自動作成（`private: true`）。既存の公開リポジトリを指定した場合は拒否 |
 | 競合解決 | ブックマークは LWW + トゥームストーン + 小数オーダー、履歴は端末ごとのソース方式で安全にマージ |
 | 端末フォールバック | `chrome.bookmarks` / `chrome.history` が無い環境（Titanium / Android）でも同期可能 |
@@ -70,29 +70,18 @@ cd helium-titanium-sync
 
 ## セットアップ
 
-### 手順 1: GitHub OAuth App を作成（初回のみ・無料）
+同期先は**自分の GitHub アカウント**です。OAuth App の作成や Client ID の入力は不要です（拡張機能に公開 Client ID が組み込まれています）。
 
-Device Flow を使うため、**Client secret は不要**です。
-
-1. <https://github.com/settings/applications/new> を開く
-2. 入力例:
-   - **Application name**: `Helium Titanium Sync`（任意）
-   - **Homepage URL**: `https://github.com/hisamotodev/helium-titanium-sync`（任意）
-   - **Authorization callback URL**: `http://localhost`（Device Flow では未使用）
-3. 作成後、**Enable Device Flow** にチェックを入れて **Update application**
-4. 表示される **Client ID** をコピー（Client secret は使わない・入力しない）
-
-> 同じ OAuth App の Client ID を、同期するすべての端末（Helium / Titanium）で使い回せます。
-
-### 手順 2: 拡張機能の設定ページを開く
+### 手順 1: 拡張機能の設定ページを開く
 
 拡張機能アイコン → ポップアップ → 「設定を開く」、または `chrome-extension://<id>/src/options/options.html`。
 
 #### ① GitHub SSO サインイン
 
-- Client ID を貼り付けて **「GitHub でサインイン」**
+- **「GitHub でサインイン」** を押すだけ
 - 表示されるユーザーコードを GitHub の認証ページ（自動で開く／「GitHub の認証ページを開く」ボタン）で入力し、アクセスを承認
 - サインイン完了を拡張機能が自動検知します（リクエストされた OAuth スコープ: `repo`）
+- Client ID・Client secret・パスワードを拡張機能に入力する場面はありません
 
 #### ② 同期リポジトリ（プライベート）
 
@@ -108,13 +97,31 @@ Device Flow を使うため、**Client secret は不要**です。
 
 > **重要**: パスフレーズを忘れると同期データは復元できません。GitHub のサポートでも復号できません。
 
-### 手順 3: 2 台目以降の端末
+### 手順 2: 2 台目以降の端末
 
 1. 同じ方法で拡張機能を読み込む
-2. 同じ OAuth App の **Client ID** でサインイン
+2. **「GitHub でサインイン」** を押してサインイン
 3. 同じ **リポジトリ名** で「リポジトリを作成 / 接続」（既存リポジトリに接続されます）
 4. 同じ **パスフレーズ** で保管庫をロック解除
 5. 「今すぐ同期」または自動同期を待つ
+
+### 開発者・セルフホスト向け（公開ビルドでは設定済み・通常不要）
+
+配布される拡張機能には、プロジェクト用の GitHub OAuth App の **Client ID（公開情報）** があらかじめ埋め込まれています。そのためエンドユーザーは Client ID を入力しません。
+
+フォークや自前ビルドで公開する場合は、次の一回だけ作業してください。
+
+1. <https://github.com/settings/applications/new> で OAuth App を作成（**Enable Device Flow** を有効化。Client secret は不要・不使用）
+2. Client ID を `extension/src/shared/build-config.js` に設定:
+
+   ```bash
+   node scripts/set-client-id.mjs <your-client-id>
+   ```
+
+   ZIP をビルドするときだけ差し込む場合は `HT_SYNC_CLIENT_ID=<your-client-id> npm run package` でも可
+3. そのままコミット・配布して構いません（Client ID は秘密情報ではありません）
+
+> **Client secret・アクセストークン・パスフレーズは絶対にコミットしないでください。**
 
 ---
 
@@ -197,9 +204,10 @@ data/tabs/<deviceId>.enc        # AES-256-GCM: 端末ごとの開いているタ
 ## 開発
 
 ```bash
-npm test          # ユニット + 統合テスト（54 テスト）
+npm test          # ユニット + 統合テスト（57 テスト）
 npm run icons     # extension/icons/*.png を再生成
 npm run package   # dist/helium-titanium-sync-1.0.0.zip を生成
+node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Client ID を設定
 ```
 
 テストには以下が含まれます:

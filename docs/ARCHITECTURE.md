@@ -37,7 +37,7 @@
 
 | キー | 内容 |
 | --- | --- |
-| `settings` | `{clientId, repoName, autoSync, syncIntervalMinutes, rememberKey, deviceId, deviceName}` |
+| `settings` | `{repoName, autoSync, syncIntervalMinutes, rememberKey, deviceId, deviceName}` |
 | `auth` | `{token, tokenType, scope, login, name, avatarUrl, connectedAt}`（UI には token 以外を返す） |
 | `repoConfig` | `{owner, name, branch, htmlUrl, connectedAt}` |
 | `vaultMeta` | `vault.json` のキャッシュ |
@@ -156,8 +156,8 @@
 | type | 内容 |
 | --- | --- |
 | `status:get` | 認証・リポジトリ・保管庫・同期状態・機能フラグ・端末情報（トークンは含めない） |
-| `options:save` | 設定保存（clientId, repoName, autoSync, syncIntervalMinutes, deviceName, rememberKey） |
-| `auth:device-start` / `auth:device-poll` / `auth:device-cancel` | Device Flow 開始・ポーリング・中止 |
+| `options:save` | 設定保存（repoName, autoSync, syncIntervalMinutes, deviceName, rememberKey） |
+| `auth:device-start` / `auth:device-poll` / `auth:device-cancel` | Device Flow 開始（ビルド埋め込みの公開 Client ID を使用）・ポーリング・中止 |
 | `auth:set-token` / `auth:sign-out` | PAT フォールバック / サインアウト |
 | `repo:connect` | リポジトリ確認・プライベート作成・vault.json 確認・必要ならキャッシュ初期化 |
 | `vault:create` / `vault:unlock` / `vault:lock` | 保管庫の作成・参加・ロック |

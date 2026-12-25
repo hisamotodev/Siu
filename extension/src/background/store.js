@@ -4,11 +4,9 @@
 // — never in chrome.storage.sync.
 
 import { base64ToBytes, bytesToBase64, randomId } from '../shared/bytes.js';
-import { DEFAULT_CLIENT_ID } from '../shared/build-config.js';
 import { DEFAULT_REPO_NAME } from './github.js';
 
 export const DEFAULT_SETTINGS = {
-  clientId: DEFAULT_CLIENT_ID,
   repoName: DEFAULT_REPO_NAME,
   autoSync: true,
   syncIntervalMinutes: 5,

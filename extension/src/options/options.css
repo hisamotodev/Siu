@@ -49,7 +49,6 @@
   text-align: center;
 }
 
-#client-id,
 #repo-name,
 #pat-input {
   font-family: var(--mono);

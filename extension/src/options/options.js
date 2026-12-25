@@ -48,7 +48,6 @@ function populateInputs(s) {
     const el = $(id);
     if (el && document.activeElement !== el) el.value = value;
   };
-  set('client-id', s.settings.clientId || '');
   set('repo-name', s.settings.repoName || 'ht-sync-vault');
   set('device-name', s.settings.deviceName || '');
   set('interval', s.settings.syncIntervalMinutes || 5);
@@ -105,7 +104,6 @@ function renderAuth(s) {
     $('btn-signin').disabled = false;
   }
   $('btn-signout').onclick = handleSignOut;
-  $('btn-save-client').onclick = handleSaveClient;
   $('btn-signin').onclick = handleSignIn;
   $('btn-pat').onclick = handlePat;
 }
@@ -245,30 +243,12 @@ function showStatusError(message) {
 // Auth handlers
 // ---------------------------------------------------------------------------
 
-async function handleSaveClient() {
-  const clientId = $('client-id').value.trim();
-  try {
-    await send('options:save', { clientId });
-    hideError('auth-error');
-    showToast('Client ID を保存しました');
-    await load();
-  } catch (err) {
-    showError('auth-error', err.message);
-  }
-}
-
 async function handleSignIn() {
-  const clientId = $('client-id').value.trim();
-  if (!clientId) {
-    showError('auth-error', 'GitHub OAuth App の Client ID を入力してください。まだの場合は下の「OAuth App の作成方法」を参照してください。');
-    return;
-  }
   hideError('auth-error');
   const btn = $('btn-signin');
   btn.disabled = true;
   try {
-    await send('options:save', { clientId });
-    const started = await send('auth:device-start', { clientId });
+    const started = await send('auth:device-start');
     startDeviceFlow(started);
   } catch (err) {
     btn.disabled = false;
@@ -505,7 +485,6 @@ async function handleSaveSettings() {
   hideError('status-error');
   try {
     await send('options:save', {
-      clientId: $('client-id').value.trim(),
       repoName: $('repo-name').value.trim(),
       deviceName: $('device-name').value.trim(),
       syncIntervalMinutes: Number($('interval').value),
