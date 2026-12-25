@@ -179,6 +179,9 @@ function renderMain(status) {
   }
   if (details.tabs) metaBits.push(`タブ ${details.tabs.tabCount ?? 0} 件`);
   if (details.history) metaBits.push(`履歴インポート ${details.history.imported ?? 0} 件`);
+  if (details.extensions?.supported) {
+    metaBits.push(`拡張機能 ${details.extensions.extensionCount ?? 0} 件`);
+  }
   if (metaBits.length) {
     syncCard.appendChild(h('div', { class: 'muted small', text: metaBits.join(' · ') }));
   }
@@ -193,6 +196,7 @@ function renderMain(status) {
   const nav = h('div', { class: 'popup-nav' },
     h('button', { class: 'btn', text: '履歴', onclick: () => openExtensionPage('src/history/history.html') }),
     h('button', { class: 'btn', text: 'ブックマーク', onclick: () => openExtensionPage('src/bookmarks/bookmarks.html') }),
+    h('button', { class: 'btn', text: '拡張機能', onclick: () => openExtensionPage('src/extensions/extensions.html') }),
     h('button', { class: 'btn', text: '設定', onclick: () => openExtensionPage('src/options/options.html') }),
   );
   app.appendChild(nav);

@@ -245,6 +245,16 @@ export async function setTabsState(state) {
   await setKey(localArea(), 'tabsState', state);
 }
 
+// ---- Extensions inventory state -------------------------------------------
+
+export async function getExtensionsState() {
+  return (await getKey(localArea(), 'extensionsState', null)) || { hash: '', updatedAt: 0 };
+}
+
+export async function setExtensionsState(state) {
+  await setKey(localArea(), 'extensionsState', state);
+}
+
 // ---- File cache (ETag / sha / content) ------------------------------------
 
 export async function loadFileCache() {

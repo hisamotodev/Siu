@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>拡張機能 — Siu</title>
+    <link rel="stylesheet" href="../shared/style.css" />
+    <link rel="stylesheet" href="extensions.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="brand"><span class="logo">⇄</span><span>拡張機能</span></div>
+      <span class="spacer"></span>
+      <button id="btn-options" class="btn small">設定</button>
+      <button id="btn-sync" class="btn small primary">同期</button>
+      <button id="btn-refresh" class="btn small">更新</button>
+    </header>
+    <main class="container">
+      <div id="message" class="stack"></div>
+      <div id="permission-note" class="stack"></div>
+
+      <section class="card" id="local-section">
+        <h2>この端末の拡張機能</h2>
+        <p class="section-desc">
+          この端末にインストールされているブラウザ拡張機能の一覧です（Siu 自身は除外）。一覧と有効 / 無効の状態が暗号化されて他端末へ同期されます。
+        </p>
+        <div id="local-list" class="list"></div>
+      </section>
+
+      <section class="card" id="remote-section">
+        <h2>他の端末の拡張機能</h2>
+        <p class="section-desc">
+          他の端末にインストールされている拡張機能です。ブラウザの仕様上、拡張機能を自動でインストールすることはできないため、未導入のものはストアページを開いてインストールしてください。
+        </p>
+        <div id="remote-list"></div>
+      </section>
+    </main>
+    <script type="module" src="extensions.js"></script>
+  </body>
+</html>

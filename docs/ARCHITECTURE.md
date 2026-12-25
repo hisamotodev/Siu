@@ -47,6 +47,7 @@
 | `virtualBookmarks` | 仮想ブックマークツリー（API 非搭載プラットフォーム用） |
 | `historySyncState` | `{entries, dirtyShards, lastIncrementalAt, fullImportAt, mode, tracker}` |
 | `tabsState` | `{hash, updatedAt, pushed}` |
+| `extensionsState` | `{hash, updatedAt, pushed}`（拡張機能インベントリの未変更検知） |
 | `fileCache` | `path -> {content, sha, etag}`（ETag 条件付きリクエスト用、最大 400 件） |
 | `devicesCache` | `deviceId -> {id, name, platform, updatedAt}` |
 
@@ -131,6 +132,34 @@
 - 変更検知は `{deviceName, tabs: [[url,title,pinned]...]}` のハッシュ。未変更なら PUT しない。
 - 読み取り時は `data/tabs` を一覧し、30 日より古いスナップショットは除外。
 
+### 拡張機能（`data/extensions/<deviceId>.enc`）
+
+```json
+{
+  "version": 1,
+  "deviceId": "dev-a",
+  "deviceName": "Helium Desktop",
+  "updatedAt": 1700000000000,
+  "extensions": [
+    {
+      "id": "<32文字の拡張機能ID>",
+      "name": "Example Extension",
+      "version": "1.2.3",
+      "description": "...",
+      "enabled": true,
+      "installType": "normal",
+      "mayDisable": true,
+      "homepageUrl": "https://example.com/"
+    }
+  ]
+}
+```
+
+- `chrome.management.getAll()`（任意権限 `management` が許可されている場合のみ）から取得。`type === 'extension'` のみを残し、Siu 自身（`chrome.runtime.id`）は除外。`permissions` / `hostPermissions` は同期しません。
+- 変更検知は `{deviceName, extensions: [[id,name,version,enabled,installType,mayDisable]...]}` のハッシュ。未変更なら PUT しない。
+- 未許可・API 非搭載の端末はこのスコープをスキップ（ファイルを作成しない）。他端末のファイルは復号して閲覧可能。
+- ストア URL は ID が Chrome Web Store 形式（`^[a-p]{32}$`）なら `https://chromewebstore.google.com/detail/<id>`、なければ `homepageUrl` を使用。
+
 ### 端末レジストリ（`data/devices.enc`）
 
 ```json
@@ -149,6 +178,7 @@
    - **bookmarks**: ローカル抽出 → 差分 → `data/bookmarks.enc` を取得・復号 → マージ → 変化があれば暗号化して PUT（競合時は再取得・再マージで最大 5 回） → ローカルに適用 → スナップショット保存。
    - **history**: ローカル履歴の取り込み（初回/強制は全件、通常はインクリメンタル） → dirty シャードごとに取得・復号 → マージ → 変化があれば PUT（競合リトライ） → dirty 解除。
    - **tabs**: 自端末のタブスナップショットを取得し、変更があれば暗号化して PUT（競合リトライ）。
+   - **extensions**: `chrome.management` が利用可能な場合のみ、自端末の拡張機能インベントリを取得し、変更があれば暗号化して PUT（競合リトライ）。
 6. `fileCache` を保存し、`syncStatus` を `ok`（所要時間・詳細）に更新。失敗時は `error` とメッセージを保存して例外を再スロー。
 
 ### UI 向け読み取り API（service worker メッセージ）
@@ -165,6 +195,8 @@
 | `data:remoteTabs` | 全端末のタブスナップショット（復号済み） |
 | `data:unifiedHistory` | 統合履歴（検索・件数制限は UI 側でも可） |
 | `data:bookmarks` | ローカルブックマークツリー（UI 表示用、guid 付き） |
+| `data:extensions` | 権限状態・この端末の拡張機能一覧・全端末の暗号化インベントリ（復号済み、`storeUrl` 付き） |
+| `extensions:refresh` | リスナー登録と拡張機能スコープの同期を実行（権限許可直後・有効/無効切替後） |
 | `bookmarks:add` / `bookmarks:addFolder` / `bookmarks:remove` | 仮想ブックマーク編集（仮想ストア環境のみ） |
 
 ## イベントと自動同期
@@ -172,6 +204,8 @@
 - `chrome.bookmarks` の変更イベント（作成/削除/変更/移動/並べ替え/インポート終了）→ 4 秒デバウンスで bookmarks 同期
 - `chrome.history.onVisited` / `onVisitRemoved` → ローカルソース更新 + 8 秒デバウンスで history 同期
 - `chrome.tabs` の各イベント → 4 秒デバウンスで tabs 同期。履歴 API が無い環境では `onUpdated` で履歴追跡も行い、10 秒デバウンスで history 同期
+- `chrome.management` の `onInstalled` / `onUninstalled` / `onEnabled` / `onDisabled` / `onUpdated`（任意権限の許可後に登録）→ 4 秒デバウンスで extensions 同期
+- `chrome.permissions.onAdded` で `management` が許可されたらリスナーを登録して同期
 - `chrome.alarms`（`siu-periodic`、既定 5 分間隔）→ 全スコープ同期
 - `chrome.runtime.onStartup` → 全スコープ同期
 
@@ -182,3 +216,4 @@
 - ネイティブブックマーク: `chrome.bookmarks && typeof chrome.bookmarks.getTree === 'function'`
 - ネイティブ履歴: `chrome.history && typeof chrome.history.search === 'function'`
 - ブックマークのソース種別（`native` / `virtual`）は `bookmarkSyncState.source` に保存。ソースが変わった場合はマッピングを初期化して再同期します。
+- ネイティブ拡張機能一覧: `chrome.management && typeof chrome.management.getAll === 'function'`（任意権限 `management` の許可後に利用可能）。

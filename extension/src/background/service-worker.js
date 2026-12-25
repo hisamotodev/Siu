@@ -3,6 +3,7 @@
 
 import { resolveClientId } from '../shared/build-config.js';
 import { verifyVaultKey } from '../shared/crypto.js';
+import { queryLocalExtensions, storeUrlForExtension } from './extensions-sync.js';
 import { GitHubClient, pollDeviceFlow, startDeviceFlow } from './github.js';
 import * as store from './store.js';
 import * as engine from './sync-engine.js';
@@ -170,6 +171,8 @@ async function getStatusSummary() {
 async function resetCachesForNewVault() {
   await store.removeKey(chrome.storage.local, 'fileCache');
   await store.removeKey(chrome.storage.local, 'devicesCache');
+  await store.removeKey(chrome.storage.local, 'tabsState');
+  await store.removeKey(chrome.storage.local, 'extensionsState');
   await store.resetBookmarkSnapshot();
   await engine.markAllHistoryDirty();
   await store.setSyncStatus({
@@ -330,6 +333,35 @@ async function handleVaultLock() {
   return { ok: true };
 }
 
+async function handleDataExtensions() {
+  let permissionGranted = false;
+  try {
+    permissionGranted = await chrome.permissions.contains({ permissions: ['management'] });
+  } catch {
+    permissionGranted = false;
+  }
+  const managementApi = chrome.management;
+  const managementAvailable = Boolean(
+    managementApi && typeof managementApi.getAll === 'function',
+  );
+  let local = null;
+  if (permissionGranted && managementAvailable) {
+    attachManagementListeners();
+    local = await queryLocalExtensions(managementApi, chrome.runtime.id);
+  }
+  if (local) {
+    local = local.map((ext) => ({ ...ext, storeUrl: storeUrlForExtension(ext) }));
+  }
+  let devices = [];
+  let error = '';
+  try {
+    devices = await engine.getRemoteExtensions();
+  } catch (err) {
+    error = err?.message || String(err);
+  }
+  return { permissionGranted, managementAvailable, local, devices, error };
+}
+
 async function handleOptionsSave(patch = {}) {
   const allowed = {};
   if (typeof patch.repoName === 'string') {
@@ -462,6 +494,13 @@ async function handleMessage(message) {
 
     case 'data:bookmarks':
       return engine.getBookmarkTreeForUi();
+
+    case 'data:extensions':
+      return handleDataExtensions();
+
+    case 'extensions:refresh':
+      attachManagementListeners();
+      return triggerSync({ scopes: ['extensions'], force: false, reason: 'extensions-permission' });
 
     case 'bookmarks:add': {
       await engine.addVirtualBookmark({
@@ -601,6 +640,35 @@ if (chrome.tabs) {
       scheduleSync('tabs', ['tabs'], 4000, 'tabs-event');
     });
   }
+}
+
+// Installed-extension inventory events (available once the optional
+// "management" permission has been granted).
+let managementListenersAttached = false;
+
+function attachManagementListeners() {
+  if (managementListenersAttached) return;
+  const api = chrome.management;
+  if (!api || typeof api.getAll !== 'function') return;
+  managementListenersAttached = true;
+  for (const eventName of ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled', 'onUpdated']) {
+    if (api[eventName]?.addListener) {
+      api[eventName].addListener(() => {
+        scheduleSync('extensions', ['extensions'], 4000, 'extensions-event');
+      });
+    }
+  }
+}
+
+attachManagementListeners();
+
+if (chrome.permissions?.onAdded?.addListener) {
+  chrome.permissions.onAdded.addListener((added) => {
+    if (added?.permissions?.includes('management')) {
+      attachManagementListeners();
+      scheduleSync('extensions', ['extensions'], 500, 'extensions-permission');
+    }
+  });
 }
 
 // Ensure settings exist when the worker wakes up for any reason.

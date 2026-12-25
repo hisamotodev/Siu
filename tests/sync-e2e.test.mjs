@@ -420,6 +420,78 @@ test('end-to-end encrypted sync across Helium (native) and Titanium (virtual) si
     assert.equal(ciphertextLater.includes(secret), false, `plaintext leaked after edit: ${secret}`);
   }
 
+  // --- Extension inventory sync (optional management permission) ---
+  // Device A has no management API → scope is a no-op.
+  const extWithoutPermission = await withDevice(devA, () =>
+    engine.runSync({ scopes: ['extensions'], reason: 'test' }),
+  );
+  assert.equal(extWithoutPermission.result.extensions.supported, false);
+  assert.equal(github.files.has('data/extensions/dev-a.enc'), false);
+
+  // Device B grants the management permission and exposes installed extensions.
+  const cwsId = 'c'.repeat(32);
+  devB.chrome.management = {
+    async getAll() {
+      return [
+        {
+          id: cwsId,
+          name: 'Block Tabs Extension',
+          version: '1.4.0',
+          description: 'Blocks noisy tabs',
+          enabled: true,
+          installType: 'normal',
+          mayDisable: true,
+          type: 'extension',
+        },
+        {
+          id: 'd'.repeat(32),
+          name: 'Quiet Reader',
+          version: '0.9.1',
+          enabled: false,
+          installType: 'normal',
+          mayDisable: true,
+          type: 'extension',
+        },
+        { id: 'theme-x', name: 'A Theme', type: 'theme', enabled: true },
+      ];
+    },
+  };
+  const extSyncB = await withDevice(devB, () =>
+    engine.runSync({ scopes: ['extensions'], reason: 'test' }),
+  );
+  assert.equal(extSyncB.result.extensions.supported, true);
+  assert.equal(extSyncB.result.extensions.pushed, true);
+  assert.equal(extSyncB.result.extensions.extensionCount, 2);
+  assert.ok(github.files.has('data/extensions/dev-b.enc'));
+  const extCipher = github.files.get('data/extensions/dev-b.enc').content;
+  assert.equal(extCipher.includes('Block Tabs Extension'), false);
+  assert.equal(extCipher.includes(cwsId), false);
+
+  const extOnA = await withDevice(devA, () => engine.getRemoteExtensions());
+  const bExtensions = extOnA.find((d) => d.deviceId === 'dev-b');
+  assert.ok(bExtensions);
+  assert.equal(bExtensions.own, false);
+  assert.equal(bExtensions.deviceName, 'Titanium Phone');
+  assert.deepEqual(
+    bExtensions.extensions.map((e) => [e.name, e.enabled]),
+    [
+      ['Block Tabs Extension', true],
+      ['Quiet Reader', false],
+    ],
+  );
+  assert.equal(
+    bExtensions.extensions[0].storeUrl,
+    `https://chromewebstore.google.com/detail/${cwsId}`,
+  );
+
+  // Re-syncing without changes pushes nothing.
+  const putsAfterExt = github.putCount;
+  const extSyncBAgain = await withDevice(devB, () =>
+    engine.runSync({ scopes: ['extensions'], reason: 'test' }),
+  );
+  assert.equal(extSyncBAgain.result.extensions.pushed, false);
+  assert.equal(github.putCount, putsAfterExt);
+
   // --- Wrong passphrase cannot decrypt the repository ---
   const wrong = await createVault('completely different passphrase', { iterations: 1000 });
   const devC = createDevice({ id: 'dev-c', name: 'Intruder' });

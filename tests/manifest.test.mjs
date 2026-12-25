@@ -20,10 +20,12 @@ test('manifest requests only the permissions required by the sync features', () 
     'https://api.github.com/*',
     'https://github.com/login/*',
   ]);
+  // Optional permission is requested on demand only (Extensions page).
+  assert.deepEqual(manifest.optional_permissions, ['management']);
+  assert.equal(manifest.permissions.includes('management'), false);
   // No broad or unused capabilities.
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(manifest.web_accessible_resources, undefined);
-  assert.equal(manifest.optional_permissions, undefined);
   const raw = JSON.stringify(manifest);
   assert.equal(raw.includes('<all_urls>'), false);
   assert.equal(raw.includes('http://*/*'), false);

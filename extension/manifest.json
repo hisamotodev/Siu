@@ -13,6 +13,9 @@
     "alarms",
     "unlimitedStorage"
   ],
+  "optional_permissions": [
+    "management"
+  ],
   "host_permissions": [
     "https://api.github.com/*",
     "https://github.com/login/*"

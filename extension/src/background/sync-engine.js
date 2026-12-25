@@ -11,6 +11,11 @@ import {
   extractLocalBookmarks,
 } from './bookmark-store.js';
 import { updateDeviceRegistry } from './devices.js';
+import {
+  fetchRemoteExtensions,
+  pushOwnExtensions,
+  storeUrlForExtension,
+} from './extensions-sync.js';
 import { GitHubClient } from './github.js';
 import {
   LocalHistoryStore,
@@ -26,7 +31,7 @@ import { fetchRemoteTabs, pushOwnTabs } from './tabs.js';
 
 export const BOOKMARKS_PATH = 'data/bookmarks.enc';
 export const HISTORY_DIR = 'data/history';
-export const ALL_SCOPES = ['bookmarks', 'history', 'tabs'];
+export const ALL_SCOPES = ['bookmarks', 'history', 'tabs', 'extensions'];
 
 export class SyncError extends Error {
   constructor(message, code = 'SYNC_ERROR') {
@@ -140,6 +145,11 @@ async function doSync({ scopes = ALL_SCOPES, force = false, reason = 'manual' } 
       const tabs = await syncTabs({ client, repo, key, cache, settings });
       result.tabs = tabs;
       details.tabs = tabs;
+    }
+    if (wanted.has('extensions')) {
+      const extensions = await syncExtensions({ client, repo, key, cache, settings });
+      result.extensions = extensions;
+      details.extensions = extensions;
     }
 
     await store.saveFileCache(fileCacheObject);
@@ -405,6 +415,32 @@ async function syncTabs({ client, repo, key, cache, settings }) {
 }
 
 // ---------------------------------------------------------------------------
+// Extensions inventory (optional "management" permission)
+// ---------------------------------------------------------------------------
+
+async function syncExtensions({ client, repo, key, cache, settings }) {
+  const managementApi = globalThis.chrome?.management;
+  const extensionsState = await store.getExtensionsState();
+  const res = await pushOwnExtensions({
+    client,
+    repo,
+    key,
+    cache,
+    settings,
+    extensionsState,
+    setExtensionsState: store.setExtensionsState,
+    managementApi,
+    selfId: globalThis.chrome?.runtime?.id || '',
+  });
+  if (!res.supported) return { supported: false, pushed: false, extensionCount: 0 };
+  return {
+    supported: true,
+    pushed: res.pushed,
+    extensionCount: res.snapshot?.extensions?.length || 0,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Read APIs for the UI (through the service worker)
 // ---------------------------------------------------------------------------
 
@@ -472,6 +508,31 @@ export async function getUnifiedHistory({ query = '', limit = 0 } = {}) {
       deviceNames: entry.devices.map((id) => devices[id]?.name || id.slice(0, 8)),
     })),
   };
+}
+
+export async function getRemoteExtensions() {
+  const { repo, key, settings } = await buildContext({ requireUnlocked: true });
+  const client = new GitHubClient({ token: (await store.getAuth()).token });
+  const cacheObject = await store.loadFileCache();
+  const cache = store.makeCacheAdapter(cacheObject);
+  const devices = await fetchRemoteExtensions({
+    client,
+    repo,
+    key,
+    ownDeviceId: settings.deviceId,
+    cache,
+  });
+  await store.saveFileCache(cacheObject);
+  const known = await store.getDevicesCache();
+  return devices.map((device) => ({
+    ...device,
+    deviceName:
+      known[device.deviceId]?.name || device.deviceName || device.deviceId.slice(0, 8),
+    extensions: device.extensions.map((ext) => ({
+      ...ext,
+      storeUrl: storeUrlForExtension(ext),
+    })),
+  }));
 }
 
 export async function getBookmarkTreeForUi() {
@@ -593,5 +654,9 @@ export function getCapabilities() {
     nativeBookmarks: ChromeBookmarkStore.isAvailable(),
     nativeHistory: historyApiAvailable(),
     tabs: Boolean(globalThis.chrome?.tabs),
+    management: Boolean(
+      globalThis.chrome?.management &&
+        typeof globalThis.chrome.management.getAll === 'function',
+    ),
   };
 }

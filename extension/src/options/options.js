@@ -232,6 +232,7 @@ function renderStatusPanel(s) {
   syncBtn.onclick = handleSyncNow;
   $('btn-open-history').onclick = () => openExtensionPage('src/history/history.html');
   $('btn-open-bookmarks').onclick = () => openExtensionPage('src/bookmarks/bookmarks.html');
+  $('btn-open-extensions').onclick = () => openExtensionPage('src/extensions/extensions.html');
 }
 
 function showStatusError(message) {
