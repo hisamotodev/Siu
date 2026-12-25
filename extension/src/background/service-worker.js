@@ -166,6 +166,7 @@ async function getStatusSummary() {
       state: status.state,
       lastSyncAt: status.lastSyncAt,
       lastError: status.lastError,
+      lastErrorCode: status.lastErrorCode || '',
       lastErrorAt: status.lastErrorAt,
       lastDurationMs: status.lastDurationMs,
       details: status.details || {},

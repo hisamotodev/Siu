@@ -28,6 +28,16 @@ const LIVE_KEYS = [
 ];
 let pendingLive = false;
 let liveTimer = null;
+let liveContainers = null;
+
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || !liveContainers) return;
+  const active = document.activeElement;
+  if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) && app.contains(active)) return;
+  loadRemoteTabs(liveContainers.tabsBody);
+  loadRecentHistory(liveContainers.historyBody);
+  loadInbox(liveContainers.inboxBody);
+}, 30000);
 
 function requestLiveRefresh() {
   const active = document.activeElement;
@@ -86,6 +96,7 @@ function setupCard(title, description, label, iconName = '') {
 }
 
 function render(status) {
+  liveContainers = null;
   clear(app);
   clear(headerStatus);
 
@@ -213,7 +224,31 @@ function renderMain(status) {
   );
   syncCard.appendChild(syncLine);
   if (status.status.state === 'error' && status.status.lastError) {
-    syncCard.appendChild(h('div', { class: 'banner error', text: status.status.lastError }));
+    const banner = h('div', { class: 'banner error stack' },
+      h('div', { text: status.status.lastError }),
+    );
+    if (status.status.lastErrorCode === 'PASSPHRASE_MISMATCH') {
+      banner.appendChild(
+        h('div', {},
+          h('button', {
+            class: 'btn small',
+            text: 'ロック解除し直す',
+            onclick: async (event) => {
+              event.currentTarget.disabled = true;
+              try {
+                await send('vault:lock');
+                showToast('ロックしました。新しいパスフレーズで解除してください');
+                await init();
+              } catch (err) {
+                showToast(err.message);
+                event.currentTarget.disabled = false;
+              }
+            },
+          }),
+        ),
+      );
+    }
+    syncCard.appendChild(banner);
   }
   const details = status.status.details || {};
   const metaBits = [];
@@ -271,6 +306,7 @@ function renderMain(status) {
   inboxCard.appendChild(inboxBody);
   app.appendChild(inboxCard);
   loadInbox(inboxBody);
+  liveContainers = { inboxBody };
 
   // --- Remote tabs ---
   const tabsCard = h('section', { class: 'card' });
@@ -289,6 +325,7 @@ function renderMain(status) {
   tabsCard.appendChild(tabsBody);
   app.appendChild(tabsCard);
   loadRemoteTabs(tabsBody);
+  if (liveContainers) liveContainers.tabsBody = tabsBody;
 
   // --- Recent history ---
   const historyCard = h('section', { class: 'card' });
@@ -307,6 +344,7 @@ function renderMain(status) {
   historyCard.appendChild(historyBody);
   app.appendChild(historyCard);
   loadRecentHistory(historyBody);
+  if (liveContainers) liveContainers.historyBody = historyBody;
 }
 
 async function loadRemoteTabs(container) {

@@ -308,7 +308,35 @@ function renderStatusPanel(s) {
   panel.appendChild(dl);
 
   if (s.status.state === 'error' && s.status.lastError) {
-    showStatusError(s.status.lastError);
+    const box = $('status-error');
+    clear(box);
+    box.classList.remove('hidden');
+    box.appendChild(
+      h('div', { class: 'stack' },
+        h('div', { text: s.status.lastError }),
+        s.status.lastErrorCode === 'PASSPHRASE_MISMATCH'
+          ? h('div', {},
+              h('button', {
+                class: 'btn small',
+                text: 'ロック解除し直す',
+                onclick: async (event) => {
+                  event.currentTarget.disabled = true;
+                  try {
+                    await send('vault:lock');
+                    settingsDirty = false;
+                    lastStatusSignature = '';
+                    await load();
+                    $('sec-vault').scrollIntoView({ behavior: 'smooth' });
+                    showToast('ロックしました。新しいパスフレーズでロック解除してください');
+                  } catch (err) {
+                    showToast(err.message);
+                    event.currentTarget.disabled = false;
+                  }
+                },
+              }))
+          : null,
+      ),
+    );
   } else {
     hideError('status-error');
   }

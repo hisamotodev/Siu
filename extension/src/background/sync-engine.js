@@ -138,6 +138,11 @@ async function doSync({ scopes = ALL_SCOPES, force = false, reason = 'manual' } 
     });
     await store.setDevicesCache(deviceResult.devices);
     details.devices = { changed: deviceResult.changed };
+    const publishDetails = async () => {
+      const current = await store.getSyncStatus();
+      await store.setSyncStatus({ details: { ...current.details, ...details } });
+    };
+    await publishDetails();
 
     const scopeOn = (name) => settings.scopes?.[name] !== false;
     if (wanted.has('bookmarks') && scopeOn('bookmarks')) {
@@ -151,21 +156,25 @@ async function doSync({ scopes = ALL_SCOPES, force = false, reason = 'manual' } 
       });
       result.bookmarks = bookmarks;
       details.bookmarks = bookmarks;
+      await publishDetails();
     }
     if (wanted.has('history') && scopeOn('history')) {
       const history = await syncHistory({ client, repo, key, cache, settings, force });
       result.history = history;
       details.history = history;
+      await publishDetails();
     }
     if (wanted.has('tabs') && scopeOn('tabs')) {
       const tabs = await syncTabs({ client, repo, key, cache, settings });
       result.tabs = tabs;
       details.tabs = tabs;
+      await publishDetails();
     }
     if (wanted.has('extensions') && scopeOn('extensions')) {
       const extensions = await syncExtensions({ client, repo, key, cache, settings });
       result.extensions = extensions;
       details.extensions = extensions;
+      await publishDetails();
     }
 
     await store.saveFileCache(fileCacheObject);
@@ -175,6 +184,7 @@ async function doSync({ scopes = ALL_SCOPES, force = false, reason = 'manual' } 
       lastSyncAt: Date.now(),
       lastDurationMs: duration,
       lastError: '',
+      lastErrorCode: '',
       lastErrorAt: 0,
       currentReason: '',
       details: { ...(await store.getSyncStatus()).details, ...details },
@@ -188,14 +198,22 @@ async function doSync({ scopes = ALL_SCOPES, force = false, reason = 'manual' } 
         // ignore cache persist failures
       }
     }
-    const message = err?.message || String(err);
+    let code = err?.code || '';
+    let message = err?.message || String(err);
+    if (err?.code === 'DECRYPT_FAILED') {
+      code = 'PASSPHRASE_MISMATCH';
+      message =
+        '復号に失敗しました。別の端末でパスフレーズが変更された可能性があります。ロックを解除し直して新しいパスフレーズを入力してください（データが改ざんされた可能性もあります）。';
+    }
     await store.setSyncStatus({
       state: 'error',
       lastError: message,
+      lastErrorCode: code,
       lastErrorAt: Date.now(),
       lastDurationMs: Date.now() - startedAt,
       currentReason: '',
     });
+    if (err?.code === 'DECRYPT_FAILED') throw new SyncError(message, code);
     throw err;
   }
 }

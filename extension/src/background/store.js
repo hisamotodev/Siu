@@ -29,6 +29,7 @@ export const DEFAULT_SYNC_STATUS = {
   state: 'idle',
   lastSyncAt: 0,
   lastError: '',
+  lastErrorCode: '',
   lastErrorAt: 0,
   lastDurationMs: 0,
   details: {},
