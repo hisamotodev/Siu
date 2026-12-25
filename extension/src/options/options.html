@@ -105,37 +105,66 @@
         <div id="vault-error" class="banner error hidden"></div>
 
         <div id="vault-create" class="stack hidden">
-          <label class="field">
-            パスフレーズ（10 文字以上）
-            <input id="vault-pass" type="password" autocomplete="new-password" />
-          </label>
-          <label class="field">
-            パスフレーズ（確認）
-            <input id="vault-pass2" type="password" autocomplete="new-password" />
-          </label>
-          <label class="check">
-            <input id="remember-create" type="checkbox" />
-            この端末でキーを記憶する（ブラウザ再起動後も自動でロック解除）
-          </label>
-          <div class="small muted">
-            パスフレーズを忘れると、暗号化された同期データは誰にも復号できません（GitHub のサポートでも復元不可）。
-          </div>
-          <div><button id="btn-vault-create" class="btn primary">保管庫を新規作成</button></div>
+          <form id="vault-create-form" class="stack">
+            <div class="generator-box stack">
+              <div class="field-row">
+                <label class="field">
+                  パスフレーズを自動生成
+                  <select id="generator-style">
+                    <option value="words">単語パスフレーズ（10 語・約 80 bit）</option>
+                    <option value="random">ランダム文字列（24 文字・約 140 bit）</option>
+                  </select>
+                </label>
+                <div class="field-action">
+                  <button id="btn-generate" class="btn" type="button">パスフレーズを生成</button>
+                </div>
+              </div>
+              <div id="generator-preview" class="generator-preview hidden">
+                <code id="generated-passphrase"></code>
+                <button id="btn-copy-generated" class="btn small" type="button">コピー</button>
+              </div>
+              <div class="small muted">
+                生成した値は下の欄に自動入力されます。パスワードマネージャーに保存してから作成してください。
+              </div>
+            </div>
+            <label class="field">
+              パスフレーズ（10 文字以上）
+              <input id="vault-pass" name="siu-vault-passphrase" type="password" autocomplete="new-password" spellcheck="false" />
+            </label>
+            <label class="field">
+              パスフレーズ（確認）
+              <input id="vault-pass2" name="siu-vault-passphrase-confirm" type="password" autocomplete="new-password" spellcheck="false" />
+            </label>
+            <label class="check">
+              <input id="show-passphrase" type="checkbox" />
+              パスフレーズを表示する
+            </label>
+            <label class="check">
+              <input id="remember-create" type="checkbox" />
+              この端末でキーを記憶する（ブラウザ再起動後も自動でロック解除）
+            </label>
+            <div class="small muted">
+              パスフレーズを忘れると、暗号化された同期データは誰にも復号できません（GitHub のサポートでも復元不可）。
+            </div>
+            <div><button id="btn-vault-create" class="btn primary" type="submit">保管庫を新規作成</button></div>
+          </form>
         </div>
 
         <div id="vault-unlock" class="stack hidden">
-          <p class="small muted">
-            このリポジトリには既存の暗号化保管庫があります。同じパスフレーズを入力すると、他端末のブックマーク・履歴・タブを復号して同期できます。
-          </p>
-          <label class="field">
-            パスフレーズ
-            <input id="unlock-pass" type="password" autocomplete="current-password" />
-          </label>
-          <label class="check">
-            <input id="remember-unlock" type="checkbox" />
-            この端末でキーを記憶する
-          </label>
-          <div><button id="btn-vault-unlock" class="btn primary">ロック解除</button></div>
+          <form id="vault-unlock-form" class="stack">
+            <p class="small muted">
+              このリポジトリには既存の暗号化保管庫があります。同じパスフレーズを入力すると、他端末のブックマーク・履歴・タブを復号して同期できます。
+            </p>
+            <label class="field">
+              パスフレーズ
+              <input id="unlock-pass" name="siu-vault-passphrase" type="password" autocomplete="current-password" spellcheck="false" />
+            </label>
+            <label class="check">
+              <input id="remember-unlock" type="checkbox" />
+              この端末でキーを記憶する
+            </label>
+            <div><button id="btn-vault-unlock" class="btn primary" type="submit">ロック解除</button></div>
+          </form>
         </div>
 
         <div id="vault-unlocked" class="stack hidden">

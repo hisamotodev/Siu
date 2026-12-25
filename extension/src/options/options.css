@@ -54,3 +54,34 @@
   font-family: var(--mono);
   font-size: 12.5px;
 }
+
+.generator-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--surface-2);
+}
+
+.generator-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.generator-preview code {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: all;
+}
+
+#vault-pass,
+#vault-pass2,
+#unlock-pass {
+  font-family: var(--mono);
+  font-size: 13px;
+}

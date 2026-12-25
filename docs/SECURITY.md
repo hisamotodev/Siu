@@ -66,6 +66,7 @@
   - 手動ロック / サインアウトで両方削除。
 - 鍵は AES-GCM 用の非抽出 `CryptoKey` として WebCrypto にインポートして使用します（生鍵バイトは storage からの復元時のみ使用）。
 - パスフレーズは NFKC 正規化してから KDF に投入します。最小長 10 文字。
+- 内蔵のパスフレーズ生成機能は WebCrypto の `crypto.getRandomValues` と棄却サンプリング（モジュロバイアス除去）を使用します。単語方式は 256 語 × 10 語（約 80 bit）、ランダム文字列方式は 57 文字 × 24 文字（約 140 bit）です。
 
 ## GitHub 認証（SSO / OAuth Device Flow）
 

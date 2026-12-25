@@ -1,3 +1,4 @@
+import { generatePassphrase, generateRandomPassword } from '../shared/passphrase.js';
 import {
   clear,
   formatDateTime,
@@ -143,8 +144,6 @@ function renderVault(s) {
   unlockedPanel.classList.add('hidden');
   hideError('vault-error');
 
-  $('btn-vault-create').onclick = handleVaultCreate;
-  $('btn-vault-unlock').onclick = handleVaultUnlock;
   $('btn-lock').onclick = handleLock;
   $('remember-toggle').onchange = handleRememberToggle;
 
@@ -417,6 +416,7 @@ async function handleVaultCreate() {
     });
     $('vault-pass').value = '';
     $('vault-pass2').value = '';
+    resetGeneratedPreview();
     showToast('暗号化保管庫を作成しました');
     await load();
   } catch (err) {
@@ -547,7 +547,61 @@ async function handleHistoryResync() {
 // Events
 // ---------------------------------------------------------------------------
 
+function resetGeneratedPreview() {
+  const preview = $('generator-preview');
+  const code = $('generated-passphrase');
+  if (preview && code) {
+    preview.classList.add('hidden');
+    code.textContent = '';
+  }
+}
+
+function handleGeneratePassphrase() {
+  const style = $('generator-style').value;
+  const value = style === 'random' ? generateRandomPassword() : generatePassphrase();
+  $('vault-pass').value = value;
+  $('vault-pass2').value = value;
+  $('generated-passphrase').textContent = value;
+  $('generator-preview').classList.remove('hidden');
+  $('show-passphrase').checked = false;
+  $('vault-pass').type = 'password';
+  $('vault-pass2').type = 'password';
+  showToast('パスフレーズを生成しました');
+}
+
 function bindEvents() {
+  $('vault-create-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    handleVaultCreate();
+  });
+  $('vault-unlock-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    handleVaultUnlock();
+  });
+  $('btn-generate').onclick = handleGeneratePassphrase;
+  $('btn-copy-generated').onclick = async () => {
+    const value = $('generated-passphrase').textContent;
+    if (!value) {
+      showToast('先にパスフレーズを生成してください');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast('パスフレーズをコピーしました');
+    } catch {
+      showToast('コピーできませんでした。表示されている値を選択してコピーしてください。');
+    }
+  };
+  $('show-passphrase').onchange = (event) => {
+    const type = event.currentTarget.checked ? 'text' : 'password';
+    $('vault-pass').type = type;
+    $('vault-pass2').type = type;
+  };
+  for (const id of ['vault-pass', 'vault-pass2']) {
+    $(id).addEventListener('input', () => {
+      if ($('generated-passphrase').textContent !== $(id).value) resetGeneratedPreview();
+    });
+  }
   $('btn-cancel-flow').onclick = () => {
     stopFlow();
     $('device-flow').classList.add('hidden');
