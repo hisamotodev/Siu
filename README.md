@@ -340,6 +340,12 @@ docs/                      # SECURITY.md, ARCHITECTURE.md
 - モバイル（Titanium / Android など狭い画面）向けに、タッチしやすいボタン高さ、16px の入力欄フォント（自動ズーム防止）、1 列レイアウトへの自動切り替え、横スクロール可能なナビ、ポップアップの画面幅追従を実装しています。
 - 高度な設定（自動ロック・同期項目・除外ドメイン）は「詳細設定」に折りたたみ、基本操作を目立たせています。
 
+## Chrome Web Store 公開
+
+- 申請キット（掲載文・権限理由・プライバシー開示・チェックリスト）: [docs/CHROME_WEB_STORE.md](docs/CHROME_WEB_STORE.md)
+- プライバシーポリシー: [docs/privacy.html](docs/privacy.html)（GitHub Pages: https://hisamotodev.github.io/Siu/privacy.html）
+- スクリーンショット（1280×800）: `store/screenshots/`、アップロード用 ZIP: `npm run package` → `dist/siu-1.0.0.zip`
+
 ## ライセンス
 
 [MIT](LICENSE)
