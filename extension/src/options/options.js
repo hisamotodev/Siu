@@ -1,3 +1,4 @@
+import { icon } from '../shared/icons.js';
 import { generatePassphrase, generateRandomPassword } from '../shared/passphrase.js';
 import {
   clear,
@@ -93,7 +94,7 @@ function renderOnboarding(s) {
           if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         },
       },
-        h('span', { class: 'step-num', text: st.done ? '✓' : String(st.n) }),
+        h('span', { class: 'step-num' }, st.done ? icon('check', { size: 14 }) : String(st.n)),
         h('span', { class: 'step-label', text: st.label }),
         h('span', { class: `pill ${cls}`, text: stateText }),
       ),
@@ -209,25 +210,27 @@ function renderVault(s) {
   $('btn-lock').onclick = handleLock;
   $('remember-toggle').onchange = handleRememberToggle;
 
+  const setBanner = (kind, iconName, text) => {
+    banner.className = `banner ${kind}`;
+    clear(banner);
+    const row = h('span', { class: 'row' }, iconName ? icon(iconName, { size: 15 }) : null, text);
+    banner.appendChild(row);
+  };
   if (!s.auth || !s.repo) {
-    banner.className = 'banner';
-    banner.textContent = '先に手順 1（GitHub サインイン）と手順 2（リポジトリ接続）を完了してください。';
+    setBanner('', 'alert', '先に手順 1（GitHub サインイン）と手順 2（リポジトリ接続）を完了してください。');
     return;
   }
   if (!s.vault.exists) {
-    banner.className = 'banner warn';
-    banner.textContent = '保管庫はまだありません。新しいパスフレーズで作成してください（他の端末と共有するパスフレーズを決めてください）。';
+    setBanner('warn', 'key', '保管庫はまだありません。新しいパスフレーズで作成してください（他の端末と共有するパスフレーズを決めてください）。');
     createPanel.classList.remove('hidden');
     return;
   }
   if (!s.vault.unlocked) {
-    banner.className = 'banner warn';
-    banner.textContent = '🔒 ロック中 — 既存の暗号化保管庫があります。同じパスフレーズでロックを解除してください。';
+    setBanner('warn', 'lock', 'ロック中 — 既存の暗号化保管庫があります。同じパスフレーズでロックを解除してください。');
     unlockPanel.classList.remove('hidden');
     return;
   }
-  banner.className = 'banner ok';
-  banner.textContent = '🔓 ロック解除済み — 同期データを復号できます。';
+  setBanner('ok', 'unlock', 'ロック解除済み — 同期データを復号できます。');
   unlockedPanel.classList.remove('hidden');
   $('remember-toggle').checked = Boolean(s.settings.rememberKey);
   $('vault-info').textContent =

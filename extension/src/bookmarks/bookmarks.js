@@ -1,4 +1,5 @@
 import { buildBookmarksHtml, parseBookmarksHtml } from '../shared/bookmark-html.js';
+import { icon } from '../shared/icons.js';
 import {
   clear,
   faviconLetter,
@@ -272,7 +273,7 @@ function renderTree() {
 function renderFolder(node, isRoot) {
   const details = h('details', { class: 'bm-folder', open: isRoot });
   const summary = h('summary');
-  summary.appendChild(h('span', { class: 'chevron', text: '▶' }));
+  summary.appendChild(h('span', { class: 'chevron' }, icon('chevronRight', { size: 12 })));
   summary.appendChild(h('span', { text: node.title || 'フォルダ' }));
   const visibleChildren = (node.children || []).length;
   summary.appendChild(h('span', { class: 'folder-count', text: `${visibleChildren} 件` }));
@@ -316,14 +317,13 @@ function renderDeleteButton(node, label) {
   return h('button', {
     class: 'bm-delete',
     title: label,
-    text: '✕',
     onclick: async (event) => {
       event.preventDefault();
       event.stopPropagation();
       if (!window.confirm(`「${node.title || node.url}」を削除して同期しますか？`)) return;
       await handleRemove(node);
     },
-  });
+  }, icon('x', { size: 14 }));
 }
 
 async function handleAddBookmark() {

@@ -204,3 +204,9 @@ textarea {
 #sec-danger h2 {
   color: var(--danger);
 }
+
+.onboarding-step .step-num .icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: 0;
+}

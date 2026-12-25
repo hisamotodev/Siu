@@ -1,3 +1,4 @@
+import { icon } from '../shared/icons.js';
 import {
   clear,
   faviconLetter,
@@ -35,9 +36,11 @@ function openSettingsButton(label = '設定を開く') {
   });
 }
 
-function setupCard(title, description, label) {
+function setupCard(title, description, label, iconName = '') {
   const card = h('section', { class: 'card stack' });
-  card.appendChild(h('h2', { text: title }));
+  card.appendChild(
+    h('h2', { class: 'row' }, iconName ? icon(iconName, { size: 17 }) : null, title),
+  );
   card.appendChild(h('p', { class: 'section-desc', text: description }));
   card.appendChild(openSettingsButton(label));
   return card;
@@ -53,6 +56,7 @@ function render(status) {
       setupCard(
         'GitHub とサインイン',
         '設定ページで GitHub OAuth（Device Flow）によるサインインを行い、同期用のプライベートリポジトリと E2E 暗号化のパスフレーズを設定してください。',
+        'key',
       ),
     );
     return;
@@ -63,6 +67,7 @@ function render(status) {
       setupCard(
         '同期リポジトリを作成 / 接続',
         `${status.auth.login} のプライベートリポジトリに暗号化データを保存します。設定ページからリポジトリ名を指定して接続してください。`,
+        'folder',
       ),
     );
     return;
@@ -73,6 +78,7 @@ function render(status) {
       setupCard(
         'E2E 暗号化保管庫を作成',
         '設定ページでパスフレーズを決めて保管庫を作成してください。パスフレーズは端末外に送信されません。',
+        'lock',
       ),
     );
     return;
@@ -89,7 +95,7 @@ function render(status) {
 
 function renderLocked() {
   const card = h('section', { class: 'card stack' });
-  card.appendChild(h('h2', { text: '🔒 保管庫をロック解除' }));
+  card.appendChild(h('h2', { class: 'row' }, icon('lock', { size: 17 }), '保管庫をロック解除'));
   card.appendChild(
     h('p', {
       class: 'section-desc',
@@ -197,10 +203,10 @@ function renderMain(status) {
 
   // --- Navigation ---
   const nav = h('div', { class: 'popup-nav' },
-    h('button', { class: 'btn', text: '🕘 履歴', onclick: () => openExtensionPage('src/history/history.html') }),
-    h('button', { class: 'btn', text: '🔖 ブックマーク', onclick: () => openExtensionPage('src/bookmarks/bookmarks.html') }),
-    h('button', { class: 'btn', text: '🧩 拡張機能', onclick: () => openExtensionPage('src/extensions/extensions.html') }),
-    h('button', { class: 'btn', text: '⚙️ 設定', onclick: () => openExtensionPage('src/options/options.html') }),
+    h('button', { class: 'btn', onclick: () => openExtensionPage('src/history/history.html') }, icon('history', { size: 15 }), '履歴'),
+    h('button', { class: 'btn', onclick: () => openExtensionPage('src/bookmarks/bookmarks.html') }, icon('bookmark', { size: 15 }), 'ブックマーク'),
+    h('button', { class: 'btn', onclick: () => openExtensionPage('src/extensions/extensions.html') }, icon('extensions', { size: 15 }), '拡張機能'),
+    h('button', { class: 'btn', onclick: () => openExtensionPage('src/options/options.html') }, icon('settings', { size: 15 }), '設定'),
   );
   app.appendChild(nav);
 
@@ -211,7 +217,7 @@ function renderMain(status) {
     placeholder: 'ブックマークを検索（タイトル・URL）',
   });
   const searchResults = h('div', { class: 'list' });
-  searchCard.appendChild(h('div', { class: 'popup-section-title' }, h('span', { text: 'ブックマーク検索' })));
+  searchCard.appendChild(h('div', { class: 'popup-section-title' }, icon('search', { size: 14 }), h('span', { text: 'ブックマーク検索' })));
   searchCard.appendChild(searchInput);
   searchCard.appendChild(searchResults);
   app.appendChild(searchCard);
@@ -221,7 +227,7 @@ function renderMain(status) {
 
   // --- Send tab / inbox ---
   const inboxCard = h('section', { class: 'card' });
-  inboxCard.appendChild(h('div', { class: 'popup-section-title' }, h('span', { text: '端末へ送る / 受信箱' })));
+  inboxCard.appendChild(h('div', { class: 'popup-section-title' }, icon('send', { size: 14 }), h('span', { text: '端末へ送る / 受信箱' })));
   const inboxBody = h('div');
   inboxCard.appendChild(inboxBody);
   app.appendChild(inboxCard);
@@ -230,14 +236,14 @@ function renderMain(status) {
   // --- Remote tabs ---
   const tabsCard = h('section', { class: 'card' });
   const tabsHeader = h('div', { class: 'popup-section-title' },
+    icon('monitor', { size: 14 }),
     h('span', { text: '他の端末のタブ' }),
     h('span', { class: 'spacer' }),
     h('button', {
       class: 'btn small ghost icon',
-      text: '↻',
       title: '再読み込み',
       onclick: () => loadRemoteTabs(tabsBody),
-    }),
+    }, icon('refresh', { size: 14 })),
   );
   const tabsBody = h('div');
   tabsCard.appendChild(tabsHeader);
@@ -248,6 +254,7 @@ function renderMain(status) {
   // --- Recent history ---
   const historyCard = h('section', { class: 'card' });
   const historyHeader = h('div', { class: 'popup-section-title' },
+    icon('clock', { size: 14 }),
     h('span', { text: '最近の同期履歴' }),
     h('span', { class: 'spacer' }),
     h('button', {
@@ -428,7 +435,6 @@ async function loadInbox(container) {
             h('button', {
               class: 'btn small ghost icon',
               title: '削除',
-              text: '✕',
               onclick: async () => {
                 try {
                   await send('inbox:remove', { itemId: item.id });
@@ -437,7 +443,7 @@ async function loadInbox(container) {
                   showToast(err.message);
                 }
               },
-            }),
+            }, icon('x', { size: 14 })),
           ),
         );
       }

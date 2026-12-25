@@ -739,3 +739,42 @@ details.advanced summary {
 details.advanced[open] summary {
   margin-bottom: 10px;
 }
+
+/* ---- Inline SVG icons ---- */
+.icon {
+  width: 1em;
+  height: 1em;
+  display: inline-block;
+  vertical-align: -0.16em;
+  flex: none;
+}
+
+.logo {
+  color: #fff;
+}
+
+.logo .icon {
+  width: 16px;
+  height: 16px;
+  vertical-align: 0;
+}
+
+.page-nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.popup-section-title .icon {
+  color: var(--muted);
+}
+
+.bm-folder > summary .chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bm-delete .icon {
+  vertical-align: -0.2em;
+}

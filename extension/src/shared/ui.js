@@ -1,4 +1,5 @@
 // Shared helpers for extension pages (popup, options, history, bookmarks).
+import { decorateBrand, icon } from './icons.js';
 
 export async function send(type, payload = {}) {
   let response;
@@ -133,10 +134,10 @@ export function setDisabled(button, disabled) {
 }
 
 export const PAGE_LINKS = [
-  { id: 'history', label: '🕘 履歴', path: 'src/history/history.html' },
-  { id: 'bookmarks', label: '🔖 ブックマーク', path: 'src/bookmarks/bookmarks.html' },
-  { id: 'extensions', label: '🧩 拡張機能', path: 'src/extensions/extensions.html' },
-  { id: 'options', label: '⚙️ 設定', path: 'src/options/options.html' },
+  { id: 'history', label: '履歴', icon: 'history', path: 'src/history/history.html' },
+  { id: 'bookmarks', label: 'ブックマーク', icon: 'bookmark', path: 'src/bookmarks/bookmarks.html' },
+  { id: 'extensions', label: '拡張機能', icon: 'extensions', path: 'src/extensions/extensions.html' },
+  { id: 'options', label: '設定', icon: 'settings', path: 'src/options/options.html' },
 ];
 
 /** Insert a consistent, mobile-friendly page navigation bar below the header. */
@@ -147,18 +148,22 @@ export function initPageNav(active) {
   for (const page of PAGE_LINKS) {
     if (page.id === active) {
       nav.appendChild(
-        h('span', { class: 'page-nav-item active', 'aria-current': 'page', text: page.label }),
+        h('span', { class: 'page-nav-item active', 'aria-current': 'page' }, icon(page.icon, { size: 14 }), page.label),
       );
     } else {
       nav.appendChild(
         h('button', {
           class: 'page-nav-item',
           type: 'button',
-          text: page.label,
           onclick: () => openExtensionPage(page.path),
-        }),
+        }, icon(page.icon, { size: 14 }), page.label),
       );
     }
   }
   header.insertAdjacentElement('afterend', nav);
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decorateBrand);
+  else decorateBrand();
 }
