@@ -158,7 +158,9 @@ export class GitHubClient {
   constructor({ token, fetchImpl = fetch, apiBase = API_BASE }) {
     if (!token) throw new GitHubError('GitHub にサインインしてください。', { code: 'NO_TOKEN' });
     this.token = token;
-    this.fetchImpl = fetchImpl;
+    // Call fetch as a plain function: invoking native `fetch` as a method of
+    // this object throws "Illegal invocation" in real browser service workers.
+    this.fetchImpl = (url, init) => fetchImpl(url, init);
     this.apiBase = apiBase;
   }
 

@@ -205,6 +205,41 @@ test('listDir returns entries and null for missing directory', async () => {
   assert.equal(await client.listDir('u', 'r', 'missing', 'main'), null);
 });
 
+test('fetch is always invoked as a plain function (no Illegal invocation in browsers)', async () => {
+  // Native fetch throws TypeError("Illegal invocation") when called with a
+  // foreign `this` (e.g. `this.fetchImpl(...)` where this is the client).
+  function strictFetch(url, init) {
+    if (this !== undefined && this !== globalThis) {
+      throw new TypeError("Failed to execute 'fetch': Illegal invocation");
+    }
+    if (String(url).startsWith('https://api.github.com/user')) {
+      return Promise.resolve(jsonResponse(200, { login: 'tester', name: 'Tester', avatar_url: '' }));
+    }
+    if (String(url).includes('/login/device/code')) {
+      return Promise.resolve(
+        jsonResponse(200, {
+          device_code: 'dev',
+          user_code: 'CODE-1234',
+          verification_uri: 'https://github.com/login/device',
+          expires_in: 900,
+          interval: 5,
+        }),
+      );
+    }
+    return Promise.resolve(jsonResponse(200, { error: 'authorization_pending' }));
+  }
+
+  const client = new GitHubClient({ token: 't', fetchImpl: strictFetch });
+  const user = await client.getUser();
+  assert.equal(user.login, 'tester');
+  assert.equal(await client.getRepo('u', 'r').then((r) => r === null || r.name === 'r'), true);
+
+  const flow = await startDeviceFlow({ clientId: 'cv_test', fetchImpl: strictFetch });
+  assert.equal(flow.userCode, 'CODE-1234');
+  const polled = await pollDeviceFlow({ clientId: 'cv_test', deviceCode: 'dev', fetchImpl: strictFetch });
+  assert.equal(polled.status, 'pending');
+});
+
 test('rate limit responses map to RATE_LIMIT', async () => {
   const client = new GitHubClient({
     token: 't',

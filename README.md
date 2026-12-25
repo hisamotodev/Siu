@@ -212,7 +212,7 @@ data/tabs/<deviceId>.enc        # AES-256-GCM: 端末ごとの開いているタ
 ## 開発
 
 ```bash
-npm test          # ユニット + 統合テスト（59 テスト）
+npm test          # ユニット + 統合テスト（60 テスト）
 npm run icons     # extension/icons/*.png を再生成
 npm run package   # dist/siu-1.0.0.zip を生成
 node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Client ID を設定
