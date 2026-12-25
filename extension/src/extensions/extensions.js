@@ -3,6 +3,7 @@ import {
   faviconLetter,
   formatRelative,
   h,
+  initPageNav,
   openExtensionPage,
   openTab,
   send,
@@ -10,6 +11,7 @@ import {
 } from '../shared/ui.js';
 
 const $ = (id) => document.getElementById(id);
+initPageNav('extensions');
 
 let state = null;
 

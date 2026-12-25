@@ -77,3 +77,21 @@
   color: var(--muted);
   margin-bottom: 4px;
 }
+
+@media (max-width: 640px) {
+  .ext-item {
+    flex-wrap: wrap;
+    padding: 10px 6px;
+  }
+  .ext-item .actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: 100%;
+    align-items: center;
+    justify-content: flex-end;
+    padding-left: 32px;
+  }
+  .ext-item .desc {
+    -webkit-line-clamp: 3;
+  }
+}

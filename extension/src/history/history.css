@@ -116,3 +116,29 @@
   cursor: pointer;
   margin: 0;
 }
+
+@media (max-width: 640px) {
+  .history-item {
+    align-items: flex-start;
+    padding: 10px 8px;
+  }
+  .history-item .meta {
+    max-width: 100%;
+    flex-basis: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-left: 26px;
+  }
+  .history-entry > .btn {
+    align-self: flex-start;
+    margin-top: 8px;
+  }
+  .history-item .title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}

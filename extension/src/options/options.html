@@ -15,6 +15,7 @@
     </header>
 
     <main class="container stack-lg">
+      <div id="onboarding" class="card onboarding"></div>
       <div id="capability-note" class="stack"></div>
 
       <!-- 1. GitHub SSO -->
@@ -217,32 +218,37 @@
           <input id="auto-sync" type="checkbox" />
           自動同期を有効にする（ブックマーク / タブ変更時・履歴更新時・定期実行）
         </label>
-        <div class="field-row">
-          <label class="field">
-            自動ロック（無操作時間）
-            <select id="auto-lock">
-              <option value="0">無効</option>
-              <option value="5">5 分</option>
-              <option value="15">15 分</option>
-              <option value="30">30 分</option>
-              <option value="60">60 分</option>
-              <option value="120">120 分</option>
-            </select>
-          </label>
-        </div>
-        <div class="field-group">
-          <div class="small muted">同期する項目</div>
-          <div class="row wrap">
-            <label class="check"><input id="scope-bookmarks" type="checkbox" /> ブックマーク</label>
-            <label class="check"><input id="scope-history" type="checkbox" /> 履歴</label>
-            <label class="check"><input id="scope-tabs" type="checkbox" /> タブ</label>
-            <label class="check"><input id="scope-extensions" type="checkbox" /> 拡張機能</label>
+        <details class="advanced">
+          <summary>詳細設定（自動ロック・同期する項目・除外ドメイン）</summary>
+          <div class="stack">
+            <div class="field-row">
+              <label class="field">
+                自動ロック（無操作時間）
+                <select id="auto-lock">
+                  <option value="0">無効</option>
+                  <option value="5">5 分</option>
+                  <option value="15">15 分</option>
+                  <option value="30">30 分</option>
+                  <option value="60">60 分</option>
+                  <option value="120">120 分</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-group">
+              <div class="small muted">同期する項目</div>
+              <div class="row wrap">
+                <label class="check"><input id="scope-bookmarks" type="checkbox" /> ブックマーク</label>
+                <label class="check"><input id="scope-history" type="checkbox" /> 履歴</label>
+                <label class="check"><input id="scope-tabs" type="checkbox" /> タブ</label>
+                <label class="check"><input id="scope-extensions" type="checkbox" /> 拡張機能</label>
+              </div>
+            </div>
+            <label class="field">
+              同期しないドメイン（履歴・タブから除外。1 行に 1 つ、例: bank.example.com / *.example.org）
+              <textarea id="excluded-domains" rows="3" placeholder="bank.example.com&#10;*.internal.example.org"></textarea>
+            </label>
           </div>
-        </div>
-        <label class="field">
-          同期しないドメイン（履歴・タブから除外。1 行に 1 つ、例: bank.example.com / *.example.org）
-          <textarea id="excluded-domains" rows="3" placeholder="bank.example.com&#10;*.internal.example.org"></textarea>
-        </label>
+        </details>
         <div class="row wrap">
           <button id="btn-save-settings" class="btn primary">設定を保存</button>
           <span id="settings-msg" class="ok-text"></span>

@@ -114,3 +114,93 @@ textarea {
 .repo-actions {
   margin: 10px 0 4px;
 }
+
+.onboarding {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.onboarding-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.onboarding-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.onboarding-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.onboarding-step:hover {
+  background: var(--surface-2);
+}
+
+.onboarding-step.done {
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--border));
+}
+
+.onboarding-step .step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 700;
+  flex: none;
+}
+
+.onboarding-step.done .step-num {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+}
+
+.onboarding-step .step-label {
+  flex: 1;
+  font-weight: 600;
+}
+
+.onboarding-step .pill {
+  font-size: 10.5px;
+  padding: 1px 7px;
+}
+
+@media (max-width: 640px) {
+  .onboarding-steps {
+    grid-template-columns: 1fr;
+  }
+  .onboarding-step {
+    min-height: 46px;
+    font-size: 13.5px;
+  }
+}
+
+#sec-danger {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+}
+
+#sec-danger h2 {
+  color: var(--danger);
+}

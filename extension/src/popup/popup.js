@@ -93,10 +93,10 @@ function renderLocked() {
   card.appendChild(
     h('p', {
       class: 'section-desc',
-      text: '同期データは E2E 暗号化されています。パスフレーズを入力してこのセッションを解除してください。',
+      text: '同期データは E2E 暗号化されています。パスフレーズ（またはリカバリーコード）を入力してロックを解除してください。',
     }),
   );
-  const input = h('input', { type: 'password', placeholder: 'パスフレーズ', autocomplete: 'current-password' });
+  const input = h('input', { type: 'password', placeholder: 'パスフレーズ または リカバリーコード', autocomplete: 'current-password' });
   const remember = h('input', { type: 'checkbox' });
   const errorBox = h('div', { class: 'error-text hidden' });
   const button = h('button', { class: 'btn primary', text: 'ロック解除' });
@@ -197,10 +197,10 @@ function renderMain(status) {
 
   // --- Navigation ---
   const nav = h('div', { class: 'popup-nav' },
-    h('button', { class: 'btn', text: '履歴', onclick: () => openExtensionPage('src/history/history.html') }),
-    h('button', { class: 'btn', text: 'ブックマーク', onclick: () => openExtensionPage('src/bookmarks/bookmarks.html') }),
-    h('button', { class: 'btn', text: '拡張機能', onclick: () => openExtensionPage('src/extensions/extensions.html') }),
-    h('button', { class: 'btn', text: '設定', onclick: () => openExtensionPage('src/options/options.html') }),
+    h('button', { class: 'btn', text: '🕘 履歴', onclick: () => openExtensionPage('src/history/history.html') }),
+    h('button', { class: 'btn', text: '🔖 ブックマーク', onclick: () => openExtensionPage('src/bookmarks/bookmarks.html') }),
+    h('button', { class: 'btn', text: '🧩 拡張機能', onclick: () => openExtensionPage('src/extensions/extensions.html') }),
+    h('button', { class: 'btn', text: '⚙️ 設定', onclick: () => openExtensionPage('src/options/options.html') }),
   );
   app.appendChild(nav);
 

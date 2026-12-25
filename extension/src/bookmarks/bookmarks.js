@@ -5,6 +5,7 @@ import {
   formatDateTime,
   h,
   hostnameOf,
+  initPageNav,
   openExtensionPage,
   openTab,
   send,
@@ -12,6 +13,7 @@ import {
 } from '../shared/ui.js';
 
 const $ = (id) => document.getElementById(id);
+initPageNav('bookmarks');
 
 let treeData = { source: '', canEdit: false, roots: [] };
 

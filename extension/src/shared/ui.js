@@ -131,3 +131,34 @@ export function statePill(state, lastError) {
 export function setDisabled(button, disabled) {
   if (button) button.disabled = Boolean(disabled);
 }
+
+export const PAGE_LINKS = [
+  { id: 'history', label: '🕘 履歴', path: 'src/history/history.html' },
+  { id: 'bookmarks', label: '🔖 ブックマーク', path: 'src/bookmarks/bookmarks.html' },
+  { id: 'extensions', label: '🧩 拡張機能', path: 'src/extensions/extensions.html' },
+  { id: 'options', label: '⚙️ 設定', path: 'src/options/options.html' },
+];
+
+/** Insert a consistent, mobile-friendly page navigation bar below the header. */
+export function initPageNav(active) {
+  const header = document.querySelector('.page-header');
+  if (!header || document.querySelector('.page-nav')) return;
+  const nav = h('nav', { class: 'page-nav', 'aria-label': 'ページ切り替え' });
+  for (const page of PAGE_LINKS) {
+    if (page.id === active) {
+      nav.appendChild(
+        h('span', { class: 'page-nav-item active', 'aria-current': 'page', text: page.label }),
+      );
+    } else {
+      nav.appendChild(
+        h('button', {
+          class: 'page-nav-item',
+          type: 'button',
+          text: page.label,
+          onclick: () => openExtensionPage(page.path),
+        }),
+      );
+    }
+  }
+  header.insertAdjacentElement('afterend', nav);
+}

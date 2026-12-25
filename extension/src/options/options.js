@@ -5,6 +5,7 @@ import {
   formatDuration,
   formatRelative,
   h,
+  initPageNav,
   openExtensionPage,
   send,
   showToast,
@@ -14,6 +15,7 @@ import {
 const $ = (id) => document.getElementById(id);
 
 let status = null;
+initPageNav('options');
 const flow = { timer: null, info: null, interval: 5 };
 
 bindEvents();
@@ -35,6 +37,7 @@ function render() {
   $('top-status').replaceChildren(
     s.auth ? statePill(s.status.state, s.status.lastError) : h('span', { class: 'pill', text: '未サインイン' }),
   );
+  renderOnboarding(s);
   renderCapabilities(s);
   populateInputs(s);
   renderAuth(s);
@@ -64,6 +67,39 @@ function populateInputs(s) {
     $(`scope-${scope}`).checked = s.settings.scopes?.[scope] !== false;
   }
   set('excluded-domains', (s.settings.excludedDomains || []).join('\n'));
+}
+
+function renderOnboarding(s) {
+  const box = $('onboarding');
+  if (!box) return;
+  clear(box);
+  const steps = [
+    { n: 1, label: 'GitHub サインイン', done: Boolean(s.auth), target: 'sec-auth' },
+    { n: 2, label: 'リポジトリ接続', done: Boolean(s.repo), target: 'sec-repo' },
+    { n: 3, label: '保管庫の準備', done: Boolean(s.vault.exists && s.vault.unlocked), partial: Boolean(s.vault.exists && !s.vault.unlocked), target: 'sec-vault' },
+    { n: 4, label: '同期', done: Boolean(s.status.lastSyncAt && s.status.state !== 'error'), error: s.status.state === 'error', target: 'sec-status' },
+  ];
+  box.appendChild(h('div', { class: 'onboarding-title', text: 'セットアップの進捗（クリックで該当セクションへ移動）' }));
+  const row = h('div', { class: 'onboarding-steps' });
+  for (const st of steps) {
+    const stateText = st.done ? '完了' : st.error ? 'エラー' : st.partial ? 'ロック中' : '未完了';
+    const cls = st.done ? 'ok' : st.error ? 'error' : st.partial ? 'warn' : '';
+    row.appendChild(
+      h('button', {
+        class: `onboarding-step${st.done ? ' done' : ''}`,
+        type: 'button',
+        onclick: () => {
+          const el = $(st.target);
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        },
+      },
+        h('span', { class: 'step-num', text: st.done ? '✓' : String(st.n) }),
+        h('span', { class: 'step-label', text: st.label }),
+        h('span', { class: `pill ${cls}`, text: stateText }),
+      ),
+    );
+  }
+  box.appendChild(row);
 }
 
 function renderCapabilities(s) {

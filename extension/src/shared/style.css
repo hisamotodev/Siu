@@ -520,3 +520,222 @@ code {
   margin: 0;
   word-break: break-word;
 }
+
+/* ---- Page navigation (shared by options/history/bookmarks/extensions) ---- */
+.page-nav {
+  display: flex;
+  gap: 4px;
+  padding: 6px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+
+.page-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.page-nav-item {
+  flex: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.page-nav-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.page-nav-item.active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.btn:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+.page-nav-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Collapsible card sections (bookmarks import/backup etc.) */
+details.details-card {
+  padding: 0;
+}
+
+details.details-card > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 13px 16px;
+  font-weight: 650;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+details.details-card > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.details-card > summary::before {
+  content: '▸';
+  color: var(--muted);
+  font-size: 11px;
+  transition: transform 0.12s ease;
+}
+
+details.details-card[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+details.details-card > summary:hover {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+details.details-card > .details-body {
+  padding: 0 16px 16px;
+}
+
+/* Clearer form sections */
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---- Mobile / narrow viewport ---- */
+@media (max-width: 640px) {
+  body {
+    font-size: 14.5px;
+  }
+
+  .container {
+    padding: 14px 12px 56px;
+  }
+
+  .page-header {
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .page-header .brand {
+    font-size: 14px;
+  }
+
+  .page-header .btn {
+    min-height: 34px;
+    padding: 6px 10px;
+  }
+
+  .card {
+    padding: 13px;
+    border-radius: 12px;
+  }
+
+  details.details-card > summary {
+    padding: 13px;
+  }
+
+  details.details-card > .details-body {
+    padding: 0 13px 13px;
+  }
+
+  .btn {
+    min-height: 42px;
+    padding: 9px 13px;
+    font-size: 14px;
+  }
+
+  .btn.small {
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+  }
+
+  input[type='text'],
+  input[type='password'],
+  input[type='number'],
+  input[type='search'],
+  select,
+  textarea {
+    font-size: 16px; /* prevents auto-zoom on mobile keyboards */
+    padding: 10px 12px;
+    min-height: 42px;
+  }
+
+  .field-row {
+    gap: 10px;
+  }
+
+  .field-row > * {
+    min-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .field-action .btn,
+  .field-action {
+    width: 100%;
+  }
+
+  .list-item {
+    padding: 9px 6px;
+  }
+
+  .kv {
+    grid-template-columns: 96px 1fr;
+    gap: 6px 10px;
+  }
+
+  .toast {
+    bottom: 14px;
+    font-size: 13px;
+    padding: 10px 15px;
+  }
+}
+
+/* Final polish: gentle card elevation and danger section outline */
+.card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  .card {
+    box-shadow: none;
+  }
+}
+
+details.advanced {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+  background: var(--surface-2);
+  margin: 10px 0;
+}
+
+details.advanced summary {
+  font-weight: 600;
+  color: var(--text);
+}
+
+details.advanced[open] summary {
+  margin-bottom: 10px;
+}

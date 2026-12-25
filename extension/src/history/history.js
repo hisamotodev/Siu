@@ -5,11 +5,14 @@ import {
   formatRelative,
   h,
   hostnameOf,
+  initPageNav,
   openExtensionPage,
   openTab,
   send,
   showToast,
 } from '../shared/ui.js';
+
+initPageNav('history');
 
 const PAGE_SIZE = 150;
 const $ = (id) => document.getElementById(id);
