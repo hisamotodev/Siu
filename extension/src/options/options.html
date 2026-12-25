@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Helium × Titanium Sync — 設定</title>
+    <link rel="stylesheet" href="../shared/style.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="brand"><span class="logo">⇄</span><span>Helium × Titanium Sync — 設定</span></div>
+      <span class="spacer"></span>
+      <span id="top-status"></span>
+    </header>
+
+    <main class="container stack-lg">
+      <div id="capability-note" class="stack"></div>
+
+      <!-- 1. GitHub SSO -->
+      <section class="card" id="sec-auth">
+        <h2><span class="step">1</span>GitHub SSO サインイン</h2>
+        <p class="section-desc">
+          GitHub の OAuth 2.0 Device Flow でサインインします。クライアントシークレットは不要で、拡張機能にも保存されません。
+          取得したアクセストークンはこの端末の拡張機能ストレージにのみ保存されます。
+        </p>
+
+        <div id="auth-signed-in" class="stack hidden">
+          <div class="row wrap">
+            <img id="auth-avatar" class="avatar" alt="" />
+            <div>
+              <div id="auth-name" class="strong"></div>
+              <div id="auth-login" class="muted small"></div>
+            </div>
+            <span class="spacer"></span>
+            <button id="btn-signout" class="btn small danger">サインアウト</button>
+          </div>
+        </div>
+
+        <div id="auth-signed-out" class="stack">
+          <label class="field">
+            GitHub OAuth App の Client ID
+            <input id="client-id" type="text" placeholder="Iv1.xxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="row wrap">
+            <button id="btn-signin" class="btn primary">GitHub でサインイン</button>
+            <button id="btn-save-client" class="btn">Client ID を保存</button>
+          </div>
+          <div id="auth-error" class="banner error hidden"></div>
+
+          <details class="advanced">
+            <summary>OAuth App の作成方法（初回のみ・1 分で完了）</summary>
+            <ol class="guide-list">
+              <li>
+                <a href="https://github.com/settings/applications/new" target="_blank" rel="noopener noreferrer">
+                  GitHub Settings → New OAuth App
+                </a>
+                を開く
+              </li>
+              <li>Application name は任意（例: <code>Helium Titanium Sync</code>）</li>
+              <li>Homepage URL は任意の URL（例: このリポジトリの URL）、Authorization callback URL は <code>http://localhost</code> で可（Device Flow では使用しません）</li>
+              <li>作成後に <b>Enable Device Flow</b> をチェックして Update application</li>
+              <li>表示される <b>Client ID</b> を上の欄に貼り付け（<b>Client secret は不要です。入力しないでください</b>）</li>
+            </ol>
+          </details>
+
+          <details class="advanced">
+            <summary>アクセストークンを手動で設定（上級者向けフォールバック）</summary>
+            <div class="stack">
+              <p class="small muted">
+                SSO が使えない環境向け。classic PAT の <code>repo</code> スコープ、または対象リポジトリへの
+                Contents / Administration 書き込み権限が必要です。
+              </p>
+              <input id="pat-input" type="password" placeholder="ghp_... / github_pat_..." autocomplete="off" />
+              <div><button id="btn-pat" class="btn">トークンで接続</button></div>
+            </div>
+          </details>
+        </div>
+
+        <div id="device-flow" class="stack hidden">
+          <div class="banner warn">下のコードを GitHub の認証ページで入力して、アクセスを承認してください。</div>
+          <div class="row wrap">
+            <span id="user-code" class="user-code">----</span>
+            <button id="btn-copy-code" class="btn small">コピー</button>
+          </div>
+          <div class="row wrap">
+            <button id="btn-open-verify" class="btn primary">GitHub の認証ページを開く</button>
+            <button id="btn-cancel-flow" class="btn">キャンセル</button>
+          </div>
+          <div id="flow-status" class="muted small"></div>
+        </div>
+      </section>
+
+      <!-- 2. Repository -->
+      <section class="card" id="sec-repo">
+        <h2><span class="step">2</span>同期リポジトリ（プライベート）</h2>
+        <p class="section-desc">
+          データはあなたの GitHub アカウントのプライベートリポジトリに保存されます。
+          存在しない場合は自動でプライベート作成します（公開リポジトリは拒否します）。
+        </p>
+        <div class="field-row">
+          <label class="field">
+            リポジトリ名
+            <input id="repo-name" type="text" placeholder="ht-sync-vault" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="field-action">
+            <button id="btn-connect-repo" class="btn primary">リポジトリを作成 / 接続</button>
+          </div>
+        </div>
+        <div id="repo-status" class="small"></div>
+        <div id="repo-error" class="banner error hidden"></div>
+      </section>
+
+      <!-- 3. Vault -->
+      <section class="card" id="sec-vault">
+        <h2><span class="step">3</span>E2E 暗号化保管庫</h2>
+        <p class="section-desc">
+          ブックマーク・履歴・タブは端末上で <b>AES-256-GCM</b> 暗号化してから GitHub に送信します。
+          鍵はパスフレーズから <b>PBKDF2-SHA256（600,000 回）</b> で導出し、パスフレーズ自体はどこにも送信・保存しません。
+          各ファイルはリポジトリ内のパスに暗号学的に紐付けられ（AAD）、改ざんや差し替えを検出できます。
+        </p>
+        <div id="vault-status" class="banner"></div>
+        <div id="vault-error" class="banner error hidden"></div>
+
+        <div id="vault-create" class="stack hidden">
+          <label class="field">
+            パスフレーズ（10 文字以上）
+            <input id="vault-pass" type="password" autocomplete="new-password" />
+          </label>
+          <label class="field">
+            パスフレーズ（確認）
+            <input id="vault-pass2" type="password" autocomplete="new-password" />
+          </label>
+          <label class="check">
+            <input id="remember-create" type="checkbox" />
+            この端末でキーを記憶する（ブラウザ再起動後も自動でロック解除）
+          </label>
+          <div class="small muted">
+            パスフレーズを忘れると、暗号化された同期データは誰にも復号できません（GitHub のサポートでも復元不可）。
+          </div>
+          <div><button id="btn-vault-create" class="btn primary">保管庫を新規作成</button></div>
+        </div>
+
+        <div id="vault-unlock" class="stack hidden">
+          <p class="small muted">
+            このリポジトリには既存の暗号化保管庫があります。同じパスフレーズを入力すると、他端末のブックマーク・履歴・タブを復号して同期できます。
+          </p>
+          <label class="field">
+            パスフレーズ
+            <input id="unlock-pass" type="password" autocomplete="current-password" />
+          </label>
+          <label class="check">
+            <input id="remember-unlock" type="checkbox" />
+            この端末でキーを記憶する
+          </label>
+          <div><button id="btn-vault-unlock" class="btn primary">ロック解除</button></div>
+        </div>
+
+        <div id="vault-unlocked" class="stack hidden">
+          <div class="banner ok">🔓 このセッションではロック解除済みです。</div>
+          <label class="check">
+            <input id="remember-toggle" type="checkbox" />
+            この端末でキーを記憶する（ブラウザ再起動後も自動でロック解除）
+          </label>
+          <div class="row wrap"><button id="btn-lock" class="btn danger">ロックする</button></div>
+          <div id="vault-info" class="muted small"></div>
+        </div>
+      </section>
+
+      <!-- 4. Sync settings -->
+      <section class="card" id="sec-settings">
+        <h2>同期設定</h2>
+        <div class="field-row">
+          <label class="field">
+            この端末の表示名
+            <input id="device-name" type="text" maxlength="80" />
+          </label>
+          <label class="field">
+            定期同期の間隔（分）
+            <input id="interval" type="number" min="1" max="1440" />
+          </label>
+        </div>
+        <label class="check">
+          <input id="auto-sync" type="checkbox" />
+          自動同期を有効にする（ブックマーク / タブ変更時・履歴更新時・定期実行）
+        </label>
+        <div class="row wrap">
+          <button id="btn-save-settings" class="btn primary">設定を保存</button>
+          <span id="settings-msg" class="ok-text"></span>
+        </div>
+        <div class="divider"></div>
+        <div class="row wrap">
+          <button id="btn-history-resync" class="btn">履歴を再インポートして同期</button>
+          <span class="muted small">初回同期や、ブラウザ履歴を丸ごと取り込み直したいとき</span>
+        </div>
+      </section>
+
+      <!-- 5. Status -->
+      <section class="card" id="sec-status">
+        <h2>同期状態</h2>
+        <div id="status-panel" class="stack"></div>
+        <div id="status-error" class="banner error hidden"></div>
+        <div class="row wrap">
+          <button id="btn-sync-now" class="btn primary">今すぐ同期</button>
+          <button id="btn-open-history" class="btn">履歴ページ</button>
+          <button id="btn-open-bookmarks" class="btn">ブックマークページ</button>
+        </div>
+      </section>
+
+      <footer class="small muted">
+        ソースコード: <a id="repo-link" href="https://github.com/hisamotodev/helium-titanium-sync" target="_blank" rel="noopener noreferrer">github.com/hisamotodev/helium-titanium-sync</a> · ライセンス: MIT ·
+        パスフレーズ・トークン・Client secret はリポジトリに含まれません。
+      </footer>
+    </main>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

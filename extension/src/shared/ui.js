@@ -1,0 +1,133 @@
+// Shared helpers for extension pages (popup, options, history, bookmarks).
+
+export async function send(type, payload = {}) {
+  let response;
+  try {
+    response = await chrome.runtime.sendMessage({ type, payload });
+  } catch (err) {
+    const error = new Error(
+      err?.message?.includes('Receiving end does not exist')
+        ? 'バックグラウンドが起動していません。少し待って再試行してください。'
+        : err?.message || 'バックグラウンドとの通信に失敗しました。',
+    );
+    error.code = 'MESSAGE_FAILED';
+    throw error;
+  }
+  if (!response) throw new Error('バックグラウンドから応答がありません。');
+  if (!response.ok) {
+    const error = new Error(response.error || 'エラーが発生しました。');
+    error.code = response.code || '';
+    throw error;
+  }
+  return response.data;
+}
+
+/** Tiny DOM builder. Children may be strings, nodes, or arrays. */
+export function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key === 'text') el.textContent = value;
+    else if (key === 'onclick' || key === 'onchange' || key === 'oninput' || key === 'onsubmit') {
+      el.addEventListener(key.slice(2), value);
+    } else if (key === 'dataset') {
+      Object.assign(el.dataset, value);
+    } else if (key === 'disabled' || key === 'checked' || key === 'open' || key === 'selected') {
+      el[key] = Boolean(value);
+    } else if (key === 'value') {
+      el.value = value;
+    } else {
+      el.setAttribute(key, value === true ? '' : String(value));
+    }
+  }
+  const append = (child) => {
+    if (child === undefined || child === null || child === false) return;
+    if (Array.isArray(child)) child.forEach(append);
+    else if (child instanceof Node) el.appendChild(child);
+    else el.appendChild(document.createTextNode(String(child)));
+  };
+  children.forEach(append);
+  return el;
+}
+
+export function clear(el) {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+export function formatDateTime(ts) {
+  if (!ts) return '—';
+  try {
+    return new Intl.DateTimeFormat('ja-JP', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(ts));
+  } catch {
+    return new Date(ts).toLocaleString();
+  }
+}
+
+export function formatRelative(ts) {
+  if (!ts) return '—';
+  const diff = Date.now() - ts;
+  if (diff < 0) return formatDateTime(ts);
+  const sec = Math.floor(diff / 1000);
+  if (sec < 45) return 'たった今';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} 分前`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour} 時間前`;
+  const day = Math.floor(hour / 24);
+  if (day < 30) return `${day} 日前`;
+  return formatDateTime(ts);
+}
+
+export function formatDuration(ms) {
+  if (!ms || ms < 0) return '—';
+  if (ms < 1000) return `${ms} ms`;
+  return `${(ms / 1000).toFixed(1)} 秒`;
+}
+
+export function hostnameOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url || '';
+  }
+}
+
+export function faviconLetter(url, title) {
+  const source = (title || hostnameOf(url) || '?').trim();
+  return source ? source[0].toUpperCase() : '?';
+}
+
+export async function openTab(url) {
+  if (!/^https?:\/\//i.test(url)) return;
+  await chrome.tabs.create({ url });
+}
+
+export async function openExtensionPage(path) {
+  const url = chrome.runtime.getURL(path);
+  await chrome.tabs.create({ url });
+}
+
+export function showToast(message, duration = 2200) {
+  const el = h('div', { class: 'toast', text: message });
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), duration);
+}
+
+export function statePill(state, lastError) {
+  if (state === 'syncing') return h('span', { class: 'pill warn', text: '同期中…' });
+  if (state === 'error') return h('span', { class: 'pill error', text: 'エラー' });
+  if (state === 'ok') return h('span', { class: 'pill ok', text: '同期済み' });
+  void lastError;
+  return h('span', { class: 'pill', text: '未同期' });
+}
+
+export function setDisabled(button, disabled) {
+  if (button) button.disabled = Boolean(disabled);
+}

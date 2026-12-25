@@ -1,0 +1,57 @@
+.stack-lg {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.stack-lg > .card + .card {
+  margin-top: 0;
+}
+
+.field-action {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-end;
+}
+
+.field-action .btn {
+  width: 100%;
+}
+
+.guide-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.guide-list li + li {
+  margin-top: 4px;
+}
+
+.strong {
+  font-weight: 600;
+}
+
+#repo-status {
+  margin-top: 10px;
+}
+
+#vault-status {
+  margin-bottom: 10px;
+}
+
+#status-panel .kv {
+  margin: 0;
+}
+
+.options-footer {
+  text-align: center;
+}
+
+#client-id,
+#repo-name,
+#pat-input {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}

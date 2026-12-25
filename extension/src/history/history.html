@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>同期履歴 — Helium × Titanium Sync</title>
+    <link rel="stylesheet" href="../shared/style.css" />
+    <link rel="stylesheet" href="history.css" />
+  </head>
+  <body>
+    <header class="page-header">
+      <div class="brand"><span class="logo">⇄</span><span>同期履歴</span></div>
+      <span class="spacer"></span>
+      <button id="btn-options" class="btn small">設定</button>
+      <button id="btn-refresh" class="btn small">更新</button>
+    </header>
+    <main class="container">
+      <div class="card toolbar-card">
+        <input id="search" type="search" placeholder="タイトル・URL で検索（スペース区切りで AND 検索）" />
+        <div id="summary" class="muted small"></div>
+      </div>
+      <div id="message"></div>
+      <div id="entries" class="card list history-list"></div>
+      <div class="more-row">
+        <button id="btn-more" class="btn hidden">もっと表示</button>
+      </div>
+    </main>
+    <script type="module" src="history.js"></script>
+  </body>
+</html>

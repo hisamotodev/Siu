@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.zip
+*.crx
+*.pem
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+coverage/
+*.log
+.tmp_*

@@ -1,0 +1,136 @@
+.popup-body {
+  width: 390px;
+  min-height: 420px;
+  max-height: 600px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.popup-header {
+  padding: 10px 12px;
+  position: sticky;
+  top: 0;
+}
+
+.popup-header .brand {
+  font-size: 13.5px;
+}
+
+.popup-main {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.popup-section-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.popup-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.popup-nav .btn {
+  width: 100%;
+}
+
+.tab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 7px;
+}
+
+.tab-row:hover {
+  background: var(--surface-2);
+}
+
+.tab-row .title {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-row .title:hover {
+  color: var(--accent);
+}
+
+.tab-row .title .name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.tab-row .title .host {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: none;
+  background: none;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.history-row:hover {
+  background: var(--surface-2);
+}
+
+.history-row .info {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-row .name {
+  display: block;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-row .meta {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lock-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

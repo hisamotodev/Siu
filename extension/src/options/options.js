@@ -1,0 +1,588 @@
+import {
+  clear,
+  formatDateTime,
+  formatDuration,
+  formatRelative,
+  h,
+  openExtensionPage,
+  send,
+  showToast,
+  statePill,
+} from '../shared/ui.js';
+
+const $ = (id) => document.getElementById(id);
+
+let status = null;
+const flow = { timer: null, info: null, interval: 5 };
+
+bindEvents();
+load();
+
+async function load() {
+  try {
+    status = await send('status:get');
+    render();
+  } catch (err) {
+    $('top-status').replaceChildren(h('span', { class: 'pill error', text: '状態取得失敗' }));
+    showStatusError(err.message || String(err));
+  }
+}
+
+function render() {
+  const s = status;
+  if (!s) return;
+  $('top-status').replaceChildren(
+    s.auth ? statePill(s.status.state, s.status.lastError) : h('span', { class: 'pill', text: '未サインイン' }),
+  );
+  renderCapabilities(s);
+  populateInputs(s);
+  renderAuth(s);
+  renderRepo(s);
+  renderVault(s);
+  renderSettings(s);
+  renderStatusPanel(s);
+}
+
+function populateInputs(s) {
+  const set = (id, value) => {
+    const el = $(id);
+    if (el && document.activeElement !== el) el.value = value;
+  };
+  set('client-id', s.settings.clientId || '');
+  set('repo-name', s.settings.repoName || 'ht-sync-vault');
+  set('device-name', s.settings.deviceName || '');
+  set('interval', s.settings.syncIntervalMinutes || 5);
+  $('auto-sync').checked = Boolean(s.settings.autoSync);
+}
+
+function renderCapabilities(s) {
+  const box = $('capability-note');
+  clear(box);
+  const notes = [];
+  if (!s.capabilities.nativeBookmarks) {
+    notes.push(
+      'この端末ではブラウザ標準のブックマーク API（chrome.bookmarks）が利用できません。ブックマークは拡張機能内の仮想ツリーで同期・閲覧・編集できます（ネイティブのブックマークバーには反映されません）。',
+    );
+  }
+  if (!s.capabilities.nativeHistory) {
+    notes.push(
+      'この端末では履歴 API（chrome.history）が利用できません。閲覧履歴はこの拡張機能がタブの移動から記録します（インストール以降）。他端末の履歴は「履歴ページ」で閲覧できます。',
+    );
+  }
+  for (const note of notes) {
+    box.appendChild(h('div', { class: 'banner warn', text: note }));
+  }
+}
+
+function showError(id, message) {
+  const el = $(id);
+  el.textContent = message;
+  el.classList.remove('hidden');
+}
+function hideError(id) {
+  $(id).classList.add('hidden');
+  $(id).textContent = '';
+}
+
+function renderAuth(s) {
+  if (s.auth) {
+    $('auth-signed-in').classList.remove('hidden');
+    $('auth-signed-out').classList.add('hidden');
+    const avatar = $('auth-avatar');
+    if (s.auth.avatarUrl) {
+      avatar.src = s.auth.avatarUrl;
+      avatar.classList.remove('hidden');
+    } else {
+      avatar.classList.add('hidden');
+    }
+    $('auth-name').textContent = s.auth.name || s.auth.login;
+    $('auth-login').textContent =
+      `@${s.auth.login} · ` +
+      (s.auth.tokenType === 'pat' ? 'アクセストークン（手動設定）' : 'GitHub OAuth (Device Flow / SSO)');
+  } else {
+    $('auth-signed-in').classList.add('hidden');
+    if (!flow.info) $('auth-signed-out').classList.remove('hidden');
+    $('btn-signin').disabled = false;
+  }
+  $('btn-signout').onclick = handleSignOut;
+  $('btn-save-client').onclick = handleSaveClient;
+  $('btn-signin').onclick = handleSignIn;
+  $('btn-pat').onclick = handlePat;
+}
+
+function renderRepo(s) {
+  const box = $('repo-status');
+  clear(box);
+  const btn = $('btn-connect-repo');
+  btn.disabled = !s.auth;
+  btn.onclick = handleConnectRepo;
+  if (s.repo) {
+    box.appendChild(
+      h('div', { class: 'row wrap' },
+        h('span', { class: 'pill ok', text: '接続済み（プライベート）' }),
+        h('span', { class: 'mono', text: `${s.repo.owner}/${s.repo.name}` }),
+        s.repo.branch ? h('span', { class: 'muted small', text: `branch: ${s.repo.branch}` }) : null,
+        h('a', { href: s.repo.htmlUrl, target: '_blank', rel: 'noopener noreferrer', text: 'GitHub で開く' }),
+      ),
+    );
+  } else {
+    box.appendChild(
+      h('span', {
+        class: 'muted small',
+        text: s.auth ? 'まだ接続されていません。リポジトリ名を確認して接続してください。' : '先に GitHub へサインインしてください。',
+      }),
+    );
+  }
+}
+
+function renderVault(s) {
+  const banner = $('vault-status');
+  const createPanel = $('vault-create');
+  const unlockPanel = $('vault-unlock');
+  const unlockedPanel = $('vault-unlocked');
+  createPanel.classList.add('hidden');
+  unlockPanel.classList.add('hidden');
+  unlockedPanel.classList.add('hidden');
+  hideError('vault-error');
+
+  $('btn-vault-create').onclick = handleVaultCreate;
+  $('btn-vault-unlock').onclick = handleVaultUnlock;
+  $('btn-lock').onclick = handleLock;
+  $('remember-toggle').onchange = handleRememberToggle;
+
+  if (!s.auth || !s.repo) {
+    banner.className = 'banner';
+    banner.textContent = '先に手順 1（GitHub サインイン）と手順 2（リポジトリ接続）を完了してください。';
+    return;
+  }
+  if (!s.vault.exists) {
+    banner.className = 'banner warn';
+    banner.textContent = '保管庫はまだありません。新しいパスフレーズで作成してください（他の端末と共有するパスフレーズを決めてください）。';
+    createPanel.classList.remove('hidden');
+    return;
+  }
+  if (!s.vault.unlocked) {
+    banner.className = 'banner warn';
+    banner.textContent = '🔒 ロック中 — 既存の暗号化保管庫があります。同じパスフレーズでロックを解除してください。';
+    unlockPanel.classList.remove('hidden');
+    return;
+  }
+  banner.className = 'banner ok';
+  banner.textContent = '🔓 ロック解除済み — 同期データを復号できます。';
+  unlockedPanel.classList.remove('hidden');
+  $('remember-toggle').checked = Boolean(s.settings.rememberKey);
+  $('vault-info').textContent =
+    `方式: AES-256-GCM / PBKDF2-SHA256 ${Number(s.vault.iterations || 0).toLocaleString()} 回` +
+    (s.vault.createdAt ? ` · 作成日: ${formatDateTime(s.vault.createdAt)}` : '');
+}
+
+function renderSettings(s) {
+  $('btn-save-settings').onclick = handleSaveSettings;
+  $('btn-history-resync').onclick = handleHistoryResync;
+  $('btn-history-resync').disabled = !(s.repo && s.vault.unlocked) || s.status.state === 'syncing';
+}
+
+function renderStatusPanel(s) {
+  const panel = $('status-panel');
+  clear(panel);
+  const details = s.status.details || {};
+  const bm = details.bookmarks;
+  const tabs = details.tabs;
+  const historyDetails = details.history;
+  const rows = [
+    ['状態', statePill(s.status.state, s.status.lastError)],
+    [
+      '最終同期',
+      s.status.lastSyncAt
+        ? `${formatDateTime(s.status.lastSyncAt)}（${formatRelative(s.status.lastSyncAt)}）`
+        : 'まだ同期していません',
+    ],
+    ['所要時間', s.status.lastDurationMs ? formatDuration(s.status.lastDurationMs) : '—'],
+    [
+      'ブックマーク',
+      bm
+        ? `${bm.bookmarks ?? 0} 件 / フォルダ ${bm.folders ?? 0} 件（${bm.source === 'virtual' ? '拡張機能内ツリー' : 'ネイティブ API'}）`
+        : '—',
+    ],
+    ['タブ', tabs ? `${tabs.tabCount ?? 0} 件（${tabs.pushed ? '更新を送信' : '変更なし'}）` : '—'],
+    [
+      '履歴',
+      `この端末の記録: ${s.local.historyEntries} 件（${s.local.historyMode === 'native' ? 'ネイティブ履歴 API' : 'タブ追跡'}）` +
+        (historyDetails ? ` / 前回処理: ${historyDetails.dirtyShards ?? 0} シャード` : ''),
+    ],
+    ['この端末', `${s.settings.deviceName}（${s.settings.deviceId.slice(0, 8)}…）`],
+    ['同期先', s.repo ? `${s.repo.owner}/${s.repo.name}` : '未接続'],
+    ['パスフレーズ記憶', s.settings.rememberKey ? 'この端末で記憶する' : '記憶しない（ブラウザ終了でロック）'],
+  ];
+  const dl = h('dl', { class: 'kv' });
+  for (const [key, value] of rows) {
+    dl.appendChild(h('dt', { text: key }));
+    const dd = h('dd');
+    if (value instanceof Node) dd.appendChild(value);
+    else dd.textContent = String(value);
+    dl.appendChild(dd);
+  }
+  panel.appendChild(dl);
+
+  if (s.status.state === 'error' && s.status.lastError) {
+    showStatusError(s.status.lastError);
+  } else {
+    hideError('status-error');
+  }
+
+  const syncBtn = $('btn-sync-now');
+  syncBtn.disabled = !(s.repo && s.vault.unlocked) || s.status.state === 'syncing';
+  syncBtn.onclick = handleSyncNow;
+  $('btn-open-history').onclick = () => openExtensionPage('src/history/history.html');
+  $('btn-open-bookmarks').onclick = () => openExtensionPage('src/bookmarks/bookmarks.html');
+}
+
+function showStatusError(message) {
+  showError('status-error', message);
+}
+
+// ---------------------------------------------------------------------------
+// Auth handlers
+// ---------------------------------------------------------------------------
+
+async function handleSaveClient() {
+  const clientId = $('client-id').value.trim();
+  try {
+    await send('options:save', { clientId });
+    hideError('auth-error');
+    showToast('Client ID を保存しました');
+    await load();
+  } catch (err) {
+    showError('auth-error', err.message);
+  }
+}
+
+async function handleSignIn() {
+  const clientId = $('client-id').value.trim();
+  if (!clientId) {
+    showError('auth-error', 'GitHub OAuth App の Client ID を入力してください。まだの場合は下の「OAuth App の作成方法」を参照してください。');
+    return;
+  }
+  hideError('auth-error');
+  const btn = $('btn-signin');
+  btn.disabled = true;
+  try {
+    await send('options:save', { clientId });
+    const started = await send('auth:device-start', { clientId });
+    startDeviceFlow(started);
+  } catch (err) {
+    btn.disabled = false;
+    showError('auth-error', err.message);
+  }
+}
+
+function startDeviceFlow(info) {
+  stopFlow();
+  flow.info = info;
+  flow.interval = Number(info.interval) || 5;
+  $('auth-signed-out').classList.add('hidden');
+  $('device-flow').classList.remove('hidden');
+  $('user-code').textContent = info.userCode || '----';
+  $('flow-status').textContent = 'GitHub での承認を待っています…';
+  const url = info.verificationUriComplete || info.verificationUri || 'https://github.com/login/device';
+  $('btn-open-verify').onclick = () => {
+    window.open(url, '_blank', 'noopener');
+  };
+  try {
+    window.open(url, '_blank', 'noopener');
+  } catch {
+    // popup blockers are fine; the user can click the button
+  }
+  schedulePoll();
+}
+
+function schedulePoll() {
+  if (!flow.info) return;
+  flow.timer = setTimeout(pollDevice, Math.max(1, flow.interval) * 1000);
+}
+
+async function pollDevice() {
+  if (!flow.info) return;
+  try {
+    const result = await send('auth:device-poll');
+    if (!flow.info) return;
+    if (result.status === 'pending') {
+      $('flow-status').textContent = 'GitHub での承認を待っています…';
+      schedulePoll();
+      return;
+    }
+    if (result.status === 'slow_down') {
+      flow.interval = Number(result.interval) || flow.interval + 5;
+      $('flow-status').textContent = 'GitHub の指示により確認間隔を延長しています…';
+      schedulePoll();
+      return;
+    }
+    if (result.status === 'expired') {
+      failFlow('認証コードの有効期限が切れました。もう一度「GitHub でサインイン」を押してください。');
+      return;
+    }
+    if (result.status === 'denied') {
+      failFlow('GitHub での認証がキャンセルされました。');
+      return;
+    }
+    if (result.status === 'success') {
+      stopFlow();
+      $('device-flow').classList.add('hidden');
+      $('auth-signed-out').classList.remove('hidden');
+      showToast(`@${result.user.login} でサインインしました`);
+      await load();
+      return;
+    }
+    schedulePoll();
+  } catch (err) {
+    failFlow(err.message || '認証状態の確認に失敗しました。');
+  }
+}
+
+function failFlow(message) {
+  stopFlow();
+  $('device-flow').classList.add('hidden');
+  $('auth-signed-out').classList.remove('hidden');
+  $('btn-signin').disabled = false;
+  showError('auth-error', message);
+}
+
+function stopFlow() {
+  if (flow.timer) clearTimeout(flow.timer);
+  flow.timer = null;
+  flow.info = null;
+}
+
+async function handlePat() {
+  const token = $('pat-input').value.trim();
+  if (!token) {
+    showError('auth-error', 'アクセストークンを入力してください。');
+    return;
+  }
+  hideError('auth-error');
+  const btn = $('btn-pat');
+  btn.disabled = true;
+  try {
+    const res = await send('auth:set-token', { token });
+    $('pat-input').value = '';
+    showToast(`@${res.user.login} で接続しました`);
+    await load();
+  } catch (err) {
+    showError('auth-error', err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function handleSignOut() {
+  if (!window.confirm('サインアウトすると認証情報と保管庫のロック状態がクリアされます。よろしいですか？')) return;
+  stopFlow();
+  try {
+    await send('auth:sign-out');
+    hideError('auth-error');
+    showToast('サインアウトしました');
+    await load();
+  } catch (err) {
+    showError('auth-error', err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Repo / vault handlers
+// ---------------------------------------------------------------------------
+
+async function handleConnectRepo() {
+  const repoName = $('repo-name').value.trim();
+  hideError('repo-error');
+  const btn = $('btn-connect-repo');
+  const previous = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '接続中…';
+  try {
+    const res = await send('repo:connect', { repoName });
+    await send('options:save', { repoName: res.repo.name });
+    showToast(
+      res.repo.created
+        ? `プライベートリポジトリ ${res.repo.owner}/${res.repo.name} を作成しました`
+        : `${res.repo.owner}/${res.repo.name} に接続しました`,
+    );
+    await load();
+  } catch (err) {
+    showError('repo-error', err.message);
+    btn.disabled = false;
+    btn.textContent = previous;
+  }
+}
+
+async function handleVaultCreate() {
+  hideError('vault-error');
+  const passphrase = $('vault-pass').value;
+  const confirmPass = $('vault-pass2').value;
+  if (passphrase.length < 10) {
+    showError('vault-error', 'パスフレーズは 10 文字以上にしてください。');
+    return;
+  }
+  if (passphrase !== confirmPass) {
+    showError('vault-error', '確認用パスフレーズが一致しません。');
+    return;
+  }
+  const btn = $('btn-vault-create');
+  const previous = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '作成中…';
+  try {
+    await send('vault:create', {
+      passphrase,
+      remember: $('remember-create').checked,
+    });
+    $('vault-pass').value = '';
+    $('vault-pass2').value = '';
+    showToast('暗号化保管庫を作成しました');
+    await load();
+  } catch (err) {
+    showError('vault-error', err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = previous;
+  }
+}
+
+async function handleVaultUnlock() {
+  hideError('vault-error');
+  const passphrase = $('unlock-pass').value;
+  if (!passphrase) {
+    showError('vault-error', 'パスフレーズを入力してください。');
+    return;
+  }
+  const btn = $('btn-vault-unlock');
+  const previous = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '解除中…';
+  try {
+    await send('vault:unlock', {
+      passphrase,
+      remember: $('remember-unlock').checked,
+    });
+    $('unlock-pass').value = '';
+    showToast('ロックを解除しました');
+    await load();
+  } catch (err) {
+    showError('vault-error', err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = previous;
+  }
+}
+
+async function handleLock() {
+  try {
+    await send('vault:lock');
+    showToast('ロックしました');
+    await load();
+  } catch (err) {
+    showError('vault-error', err.message);
+  }
+}
+
+async function handleRememberToggle(event) {
+  const checked = event.currentTarget.checked;
+  event.currentTarget.disabled = true;
+  try {
+    await send('options:save', { rememberKey: checked });
+    showToast(checked ? 'この端末でキーを記憶します' : 'キーの記憶を解除しました');
+    await load();
+  } catch (err) {
+    showError('vault-error', err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Settings / sync handlers
+// ---------------------------------------------------------------------------
+
+async function handleSaveSettings() {
+  $('settings-msg').textContent = '';
+  hideError('status-error');
+  try {
+    await send('options:save', {
+      clientId: $('client-id').value.trim(),
+      repoName: $('repo-name').value.trim(),
+      deviceName: $('device-name').value.trim(),
+      syncIntervalMinutes: Number($('interval').value),
+      autoSync: $('auto-sync').checked,
+    });
+    $('settings-msg').textContent = '保存しました';
+    showToast('設定を保存しました');
+    await load();
+    $('settings-msg').textContent = '保存しました';
+    setTimeout(() => {
+      if ($('settings-msg')) $('settings-msg').textContent = '';
+    }, 3000);
+  } catch (err) {
+    showStatusError(err.message);
+  }
+}
+
+async function handleSyncNow() {
+  const btn = $('btn-sync-now');
+  const previous = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '同期中…';
+  hideError('status-error');
+  try {
+    const res = await send('sync:now', {});
+    if (!res.ok) showToast(res.error || '同期に失敗しました');
+    else showToast('同期が完了しました');
+    await load();
+    if (!res.ok) showStatusError(res.error || '同期に失敗しました');
+  } catch (err) {
+    await load();
+    showStatusError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = previous;
+  }
+}
+
+async function handleHistoryResync() {
+  const btn = $('btn-history-resync');
+  const previous = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '再インポート中…';
+  hideError('status-error');
+  try {
+    const res = await send('history:full-resync');
+    if (res.ok) showToast('履歴を再インポートして同期しました');
+    await load();
+    if (!res.ok) showStatusError(res.error || '履歴の再同期に失敗しました');
+  } catch (err) {
+    await load();
+    showStatusError(err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = previous;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+function bindEvents() {
+  $('btn-cancel-flow').onclick = () => {
+    stopFlow();
+    $('device-flow').classList.add('hidden');
+    $('auth-signed-out').classList.remove('hidden');
+    $('btn-signin').disabled = false;
+    send('auth:device-cancel').catch(() => {});
+  };
+  $('btn-copy-code').onclick = async () => {
+    const code = $('user-code').textContent.trim();
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast('コードをコピーしました');
+    } catch {
+      showToast('コピーできませんでした。コードを選択してコピーしてください。');
+    }
+  };
+}
