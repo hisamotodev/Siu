@@ -265,6 +265,29 @@ node scripts/set-client-id.mjs <client-id>  # ビルドに埋め込む公開 Cli
 - GitHub クライアント（Device Flow、Contents API、ETag/304、競合、レート制限）
 - 擬似ブラウザ 2 台 + インメモリ GitHub による **E2E 同期テスト**（暗号文に平文が漏れないこと、2 回目同期が無送信であること、削除伝播、仮想ブックマーク相互同期、誤鍵で復号不可）
 
+### モバイル（Titanium）での開発・テスト
+
+PC からスマホへ毎回フォルダをコピーしなくても、次の方法で効率よくテストできます。
+
+#### 1. LAN 配信ビルド（おすすめ）
+
+```bash
+npm run dev:mobile            # 変更を監視して ZIP を自動再ビルド + LAN で配信
+npm run dev:mobile -- --adb   # さらに adb push で /sdcard/Download/siu-dev.zip へ転送
+```
+
+- 起動すると `http://<PCのIP>:8787/` が表示されます。PC と同じ Wi-Fi に接続したスマホのブラウザで開くだけ（ブックマーク推奨）。
+- ページの「最新の siu-dev.zip をダウンロード」→ Titanium の `Titanium Extension` オプション画面 →「Install from local CRX / ZIP」で選択。
+- `extension/` を保存すると自動で再ビルドされるので、スマホ側は再ダウンロード → 再インストールするだけです。
+- `--adb` を付けると、ビルドごとに USB/ワイヤレスデバッグ経由で `/sdcard/Download/siu-dev.zip` に転送されます（`adb` が必要）。
+- ポートを変える場合は `PORT=9000 npm run dev:mobile`。
+
+#### 2. フォルダ同期 + Load unpacked（ZIP 不要）
+
+- このリポジトリを OneDrive / Google Drive / Syncthing / Termux (`git pull`) などでスマホの共有ストレージに同期
+- Titanium の `chrome://extensions` →「パッケージ化されていない拡張機能を読み込む」でその `extension/` フォルダを SAF ピッカーから直接指定
+- PC で編集 → 同期 → スマホの拡張機能を再読み込み、で ZIP のダウンロード不要（環境により再読み込み時にフォルダの再選択が必要な場合があります）
+
 ### ディレクトリ構成
 
 ```
